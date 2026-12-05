@@ -1,0 +1,51 @@
+@AssetManagerApi_HostAddress = http://localhost:5134
+
+### Login para obter JWT (POST - 200 OK ou 401 Unauthorized)
+# @name login
+POST {{AssetManagerApi_HostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "SUA_SENHA_CONFIGURADA_NO_USER_SECRETS"
+}
+
+@token = {{login.response.body.token}}
+
+### Listar todos os ativos (GET - 200 OK ou 401 Unauthorized)
+GET {{AssetManagerApi_HostAddress}}/api/ativos
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### Buscar ativo por ID (GET - 200 OK, 401 ou 404 Not Found)
+GET {{AssetManagerApi_HostAddress}}/api/ativos/1
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### Criar novo ativo (POST - 201 Created, 400, 401 ou 409 Conflict)
+POST {{AssetManagerApi_HostAddress}}/api/ativos
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "ticker": "ITUB4",
+  "nome": "Itaú Unibanco PN",
+  "tipo": "Ação",
+  "precoAtual": 34.20
+}
+
+### Atualizar ativo existente (PUT - 204 No Content, 401, 404 ou 409 Conflict)
+PUT {{AssetManagerApi_HostAddress}}/api/ativos/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "ticker": "PETR4",
+  "nome": "Petrobras PN",
+  "tipo": "Ação",
+  "precoAtual": 39.10
+}
+
+### Remover ativo (DELETE - 204 No Content, 401 ou 404 Not Found)
+DELETE {{AssetManagerApi_HostAddress}}/api/ativos/2
+Authorization: Bearer {{token}}
