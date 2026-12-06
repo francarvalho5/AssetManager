@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import './App.css';
-import { ApiError, listarAtivos, login } from './services/api';
-import type { Ativo } from './types/ativo';
+import { AtivoForm } from './components/AtivoForm';
+import {
+  ApiError,
+  atualizarAtivo,
+  criarAtivo,
+  listarAtivos,
+  login,
+  removerAtivo,
+} from './services/api';
+import type { Ativo, AtivoRequest } from './types/ativo';
 
 const TOKEN_STORAGE_KEY = 'assetmanager_jwt_token';
 
@@ -22,21 +30,41 @@ export function App() {
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
 
-  const handleAuthOrError = useCallback((err: unknown) => {
-    if (err instanceof ApiError && err.status === 401) {
-      localStorage.removeItem(TOKEN_STORAGE_KEY);
-      setToken('');
-      setAtivos([]);
-      setLoginError('Sessão expirada ou inválida. Faça login novamente.');
-      return;
-    }
+  const [ativoEmEdicao, setAtivoEmEdicao] = useState<Ativo | null>(null);
+  const [formSubmitting, setFormSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [formFieldErrors, setFormFieldErrors] = useState<Record<string, string[]> | undefined>(
+    undefined
+  );
+  const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
 
-    const message =
-      err instanceof Error
-        ? err.message
-        : 'Não foi possível carregar os ativos. Verifique se a API está em execução.';
-    setError(message);
+  const encerrarSessaoPorExpiracao = useCallback(() => {
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+    setToken('');
+    setAtivos([]);
+    setAtivoEmEdicao(null);
+    setFormError(null);
+    setFormFieldErrors(undefined);
+    setFeedbackMessage(null);
+    setLoginError('Sessão expirada ou inválida. Faça login novamente.');
   }, []);
+
+  const handleAuthOrError = useCallback(
+    (err: unknown) => {
+      if (err instanceof ApiError && err.status === 401) {
+        encerrarSessaoPorExpiracao();
+        return;
+      }
+
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível carregar os ativos. Verifique se a API está em execução.';
+      setError(message);
+    },
+    [encerrarSessaoPorExpiracao]
+  );
 
   const carregarAtivos = useCallback(
     async (authToken: string, filtro?: string) => {
@@ -104,7 +132,11 @@ export function App() {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
     setToken('');
     setAtivos([]);
+    setAtivoEmEdicao(null);
     setError(null);
+    setFormError(null);
+    setFormFieldErrors(undefined);
+    setFeedbackMessage(null);
   }
 
   function handleFiltrar(event: FormEvent<HTMLFormElement>) {
@@ -121,12 +153,110 @@ export function App() {
     }
   }
 
+  async function handleSalvarAtivo(payload: AtivoRequest): Promise<boolean> {
+    if (!token) return false;
+
+    setFormSubmitting(true);
+    setFormError(null);
+    setFormFieldErrors(undefined);
+    setFeedbackMessage(null);
+
+    try {
+      if (ativoEmEdicao) {
+        await atualizarAtivo(token, ativoEmEdicao.id, payload);
+
+        setAtivos((listaAtual) => {
+          const atualizada = listaAtual.map((item) =>
+            item.id === ativoEmEdicao.id ? { ...item, ...payload } : item
+          );
+          if (tipoFiltro.trim() !== '') {
+            return atualizada.filter(
+              (item) => item.tipo.toLowerCase() === tipoFiltro.trim().toLowerCase()
+            );
+          }
+          return atualizada;
+        });
+
+        setAtivoEmEdicao(null);
+        setFeedbackMessage(`Ativo ${payload.ticker} atualizado com sucesso.`);
+      } else {
+        const criado = await criarAtivo(token, payload);
+
+        const filtroAtivo = tipoFiltro.trim().toLowerCase();
+        if (filtroAtivo === '' || criado.tipo.toLowerCase() === filtroAtivo) {
+          setAtivos((listaAtual) => [...listaAtual, criado]);
+        }
+
+        setFeedbackMessage(`Ativo ${criado.ticker} cadastrado com sucesso.`);
+      }
+
+      return true;
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.status === 401) {
+          encerrarSessaoPorExpiracao();
+          return false;
+        }
+        setFormError(err.message);
+        setFormFieldErrors(err.fieldErrors);
+      } else {
+        setFormError(err instanceof Error ? err.message : 'Erro ao salvar ativo.');
+      }
+      return false;
+    } finally {
+      setFormSubmitting(false);
+    }
+  }
+
+  function handleIniciarEdicao(ativo: Ativo) {
+    setAtivoEmEdicao(ativo);
+    setFormError(null);
+    setFormFieldErrors(undefined);
+    setFeedbackMessage(null);
+  }
+
+  function handleCancelarEdicao() {
+    setAtivoEmEdicao(null);
+    setFormError(null);
+    setFormFieldErrors(undefined);
+  }
+
+  async function handleExcluirAtivo(ativo: Ativo) {
+    if (!token) return;
+
+    const confirmado = window.confirm(
+      `Deseja realmente excluir o ativo ${ativo.ticker} (${ativo.nome})?`
+    );
+    if (!confirmado) return;
+
+    setDeletingId(ativo.id);
+    setError(null);
+    setFeedbackMessage(null);
+
+    try {
+      await removerAtivo(token, ativo.id);
+      setAtivos((listaAtual) => listaAtual.filter((item) => item.id !== ativo.id));
+
+      if (ativoEmEdicao?.id === ativo.id) {
+        setAtivoEmEdicao(null);
+        setFormError(null);
+        setFormFieldErrors(undefined);
+      }
+
+      setFeedbackMessage(`Ativo ${ativo.ticker} excluído com sucesso.`);
+    } catch (err) {
+      handleAuthOrError(err);
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
   return (
     <div className="app-shell">
       <header className="app-header">
         <div>
           <h1>AssetManager</h1>
-          <p className="subtitle">Carteira de Ativos Financeiros — Dia 5 (React + TypeScript)</p>
+          <p className="subtitle">Carteira de Ativos Financeiros</p>
         </div>
         {token && (
           <button type="button" className="btn btn-secondary" onClick={handleLogout}>
@@ -139,7 +269,7 @@ export function App() {
         <section className="card login-card">
           <h2>Entrar na API</h2>
           <p className="login-hint">
-            A rota <code>GET /api/ativos</code> exige autenticação JWT. Informe as credenciais
+            As rotas de <code>/api/ativos</code> exigem autenticação JWT. Informe as credenciais
             configuradas na <code>AssetManagerApi</code>.
           </p>
 
@@ -182,91 +312,139 @@ export function App() {
           </form>
         </section>
       ) : (
-        <main className="card">
-          <div className="toolbar">
-            <form className="filter-form" onSubmit={handleFiltrar}>
-              <input
-                type="text"
-                value={tipoFiltro}
-                onChange={(e) => setTipoFiltro(e.target.value)}
-                placeholder="Filtrar por tipo (ex.: Acao, FII)"
-                aria-label="Filtrar por tipo"
-              />
-              <button type="submit" className="btn btn-secondary" disabled={loading}>
-                Filtrar
+        <div className="dashboard-stack">
+          <AtivoForm
+            key={ativoEmEdicao?.id ?? 'novo'}
+            ativoEmEdicao={ativoEmEdicao}
+            submitting={formSubmitting}
+            error={formError}
+            fieldErrors={formFieldErrors}
+            onSubmit={handleSalvarAtivo}
+            onCancelEdit={handleCancelarEdicao}
+          />
+
+          <main className="card">
+            {feedbackMessage && (
+              <div className="status-box status-success" role="status">
+                <span>{feedbackMessage}</span>
+                <button
+                  type="button"
+                  className="btn-dismiss"
+                  onClick={() => setFeedbackMessage(null)}
+                  aria-label="Fechar aviso"
+                >
+                  ×
+                </button>
+              </div>
+            )}
+
+            <div className="toolbar">
+              <form className="filter-form" onSubmit={handleFiltrar}>
+                <input
+                  type="text"
+                  value={tipoFiltro}
+                  onChange={(e) => setTipoFiltro(e.target.value)}
+                  placeholder="Filtrar por tipo (ex.: Acao, FII)"
+                  aria-label="Filtrar por tipo"
+                />
+                <button type="submit" className="btn btn-secondary" disabled={loading}>
+                  Filtrar
+                </button>
+                {tipoFiltro && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={handleLimparFiltro}
+                    disabled={loading}
+                  >
+                    Limpar
+                  </button>
+                )}
+              </form>
+
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => void carregarAtivos(token, tipoFiltro)}
+                disabled={loading}
+              >
+                {loading ? 'Atualizando...' : 'Atualizar'}
               </button>
-              {tipoFiltro && (
+            </div>
+
+            {error && (
+              <div className="status-box status-error" role="alert">
+                <span>Erro ao carregar ativos: {error}</span>
                 <button
                   type="button"
                   className="btn btn-secondary"
-                  onClick={handleLimparFiltro}
-                  disabled={loading}
+                  onClick={() => void carregarAtivos(token, tipoFiltro)}
                 >
-                  Limpar
+                  Tentar novamente
                 </button>
-              )}
-            </form>
+              </div>
+            )}
 
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => void carregarAtivos(token, tipoFiltro)}
-              disabled={loading}
-            >
-              {loading ? 'Atualizando...' : 'Atualizar'}
-            </button>
-          </div>
-
-          {error && (
-            <div className="status-box status-error" role="alert">
-              <span>Erro ao carregar ativos: {error}</span>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => void carregarAtivos(token, tipoFiltro)}
-              >
-                Tentar novamente
-              </button>
-            </div>
-          )}
-
-          {loading ? (
-            <div className="status-box status-loading" role="status">
-              Carregando ativos da API...
-            </div>
-          ) : ativos.length === 0 && !error ? (
-            <div className="status-empty">
-              Nenhum ativo encontrado{tipoFiltro ? ` para o tipo "${tipoFiltro}"` : ''}.
-            </div>
-          ) : (
-            <div className="table-wrapper">
-              <table className="ativos-table">
-                <thead>
-                  <tr>
-                    <th>Ticker</th>
-                    <th>Nome</th>
-                    <th>Tipo</th>
-                    <th>Preço Atual</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {ativos.map((ativo) => (
-                    <tr key={ativo.id}>
-                      <td className="ticker-cell">{ativo.ticker}</td>
-                      <td>{ativo.nome}</td>
-                      <td>
-                        <span className="badge">{ativo.tipo}</span>
-                      </td>
-                      <td className="price-cell">
-                        {currencyFormatter.format(ativo.precoAtual)}
-                      </td>
+            {loading ? (
+              <div className="status-box status-loading" role="status">
+                Carregando ativos da API...
+              </div>
+            ) : ativos.length === 0 && !error ? (
+              <div className="status-empty">
+                Nenhum ativo encontrado{tipoFiltro ? ` para o tipo "${tipoFiltro}"` : ''}.
+              </div>
+            ) : (
+              <div className="table-wrapper">
+                <table className="ativos-table">
+                  <thead>
+                    <tr>
+                      <th>Ticker</th>
+                      <th>Nome</th>
+                      <th>Tipo</th>
+                      <th>Preço Atual</th>
+                      <th className="actions-col">Ações</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </main>
+                  </thead>
+                  <tbody>
+                    {ativos.map((ativo) => (
+                      <tr
+                        key={ativo.id}
+                        className={ativoEmEdicao?.id === ativo.id ? 'editing-row' : undefined}
+                      >
+                        <td className="ticker-cell">{ativo.ticker}</td>
+                        <td>{ativo.nome}</td>
+                        <td>
+                          <span className="badge">{ativo.tipo}</span>
+                        </td>
+                        <td className="price-cell">
+                          {currencyFormatter.format(ativo.precoAtual)}
+                        </td>
+                        <td className="actions-cell">
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => handleIniciarEdicao(ativo)}
+                            disabled={deletingId === ativo.id || formSubmitting}
+                          >
+                            Editar
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            onClick={() => void handleExcluirAtivo(ativo)}
+                            disabled={deletingId === ativo.id || formSubmitting}
+                          >
+                            {deletingId === ativo.id ? 'Excluindo...' : 'Excluir'}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </main>
+        </div>
       )}
     </div>
   );
