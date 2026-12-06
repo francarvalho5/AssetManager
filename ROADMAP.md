@@ -64,6 +64,6 @@ Plano prático adaptado às tecnologias da vaga (**REST APIs, .NET Core, SQL Ser
 ## Fase 4 — Consolidação e Entrevista
 
 ### Dia 10 — Revisão Crítica, Documentação & Simulado Técnico
-- Escrever um `README.md` claro (em **inglês**, alinhado ao requisito da vaga) explicando a arquitetura, como rodar com Docker/K8s e decisões técnicas.
+- Escrever um `README.md` claro (em **inglês**) explicando a arquitetura, como rodar com Docker/K8s e decisões técnicas.
 - Checklist de revisão de segurança e qualidade de código.
 - Simulado de perguntas técnicas sobre o projeto: *"Por que você usou interface no Service?"*, *"Como funciona a comunicação entre seus microsserviços?"*, *"Onde o Docker e o Kubernetes entram?"*.
