@@ -1,28 +1,50 @@
-import type { Ativo, LoginRequest, LoginResponse } from '../types/ativo';
+import type { Ativo, AtivoRequest, LoginRequest, LoginResponse } from '../types/ativo';
 
 const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5134').replace(/\/+$/, '');
 
 export class ApiError extends Error {
   status: number;
+  fieldErrors?: Record<string, string[]>;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, fieldErrors?: Record<string, string[]>) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.fieldErrors = fieldErrors;
   }
 }
 
-async function parseErrorMessage(response: Response): Promise<string> {
+async function parseApiError(response: Response): Promise<ApiError> {
   try {
     const data = await response.json();
-    if (typeof data?.mensagem === 'string') return data.mensagem;
-    if (typeof data?.detail === 'string') return data.detail;
-    if (typeof data?.title === 'string') return data.title;
+
+    if (typeof data?.mensagem === 'string' && data.mensagem.trim() !== '') {
+      return new ApiError(response.status, data.mensagem);
+    }
+
+    if (data?.errors && typeof data.errors === 'object') {
+      const fieldErrors = data.errors as Record<string, string[]>;
+      const messages = Object.values(fieldErrors)
+        .flat()
+        .filter((msg): msg is string => typeof msg === 'string' && msg.trim() !== '');
+
+      if (messages.length > 0) {
+        return new ApiError(response.status, messages.join(' '), fieldErrors);
+      }
+    }
+
+    if (typeof data?.detail === 'string' && data.detail.trim() !== '') {
+      return new ApiError(response.status, data.detail);
+    }
+
+    if (typeof data?.title === 'string' && data.title.trim() !== '') {
+      return new ApiError(response.status, data.title);
+    }
   } catch {
     // Ignore JSON parse errors when body is empty or non-JSON.
   }
 
-  return `Erro HTTP ${response.status}`;
+  return new ApiError(response.status, `Erro HTTP ${response.status}`);
 }
 
 export async function login(credentials: LoginRequest): Promise<LoginResponse> {
@@ -35,7 +57,7 @@ export async function login(credentials: LoginRequest): Promise<LoginResponse> {
   });
 
   if (!response.ok) {
-    throw new ApiError(response.status, await parseErrorMessage(response));
+    throw await parseApiError(response);
   }
 
   return response.json() as Promise<LoginResponse>;
@@ -54,8 +76,57 @@ export async function listarAtivos(token: string, tipo?: string): Promise<Ativo[
   });
 
   if (!response.ok) {
-    throw new ApiError(response.status, await parseErrorMessage(response));
+    throw await parseApiError(response);
   }
 
   return response.json() as Promise<Ativo[]>;
+}
+
+export async function criarAtivo(token: string, payload: AtivoRequest): Promise<Ativo> {
+  const response = await fetch(`${API_BASE_URL}/api/ativos`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw await parseApiError(response);
+  }
+
+  return response.json() as Promise<Ativo>;
+}
+
+export async function atualizarAtivo(
+  token: string,
+  id: number,
+  payload: AtivoRequest
+): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}/api/ativos/${id}`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw await parseApiError(response);
+  }
+}
+
+export async function removerAtivo(token: string, id: number): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}/api/ativos/${id}`, {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!response.ok) {
+    throw await parseApiError(response);
+  }
 }
