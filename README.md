@@ -55,7 +55,7 @@ AssetManager/
 | **Backend** | C#, .NET 10, ASP.NET Core Web API, Entity Framework Core, JWT Bearer, Scalar / OpenAPI |
 | **Banco de Dados** | Microsoft SQL Server (via Docker) |
 | **Frontend** | React 19, TypeScript, Vite, CSS |
-| **Qualidade & CI** | xUnit, EF Core InMemory, oxlint, GitHub Actions |
+| **Qualidade, Containers & CI** | xUnit, EF Core InMemory, oxlint, Docker, Docker Compose, Nginx, GitHub Actions |
 
 ---
 
@@ -74,44 +74,24 @@ AssetManager/
 
 ## Como Executar Localmente
 
-### Pré-requisitos
-- [.NET 10 SDK](https://dotnet.microsoft.com/)
-- [Node.js (LTS)](https://nodejs.org/)
-- [Docker](https://www.docker.com/) (para rodar o SQL Server localmente)
-
-### 1. Subir o SQL Server via Docker
-```bash
-docker run -e "ACCEPT_EULA=Y" -e "MSSQL_SA_PASSWORD=SuaSenhaForte!123" \
-  -p 1433:1433 --name sqlserver-assetmanager \
-  -d mcr.microsoft.com/mssql/server:2022-latest
-```
-
-### 2. Configurar os segredos da API (`User Secrets`)
-Na raiz do repositório, configure a string de conexão, a chave JWT (mínimo 32 caracteres) e as credenciais de login:
+Pré-requisito: [Docker](https://www.docker.com/) com Docker Compose.
 
 ```bash
-dotnet user-secrets --project AssetManagerApi/AssetManagerApi.csproj set "ConnectionStrings:DefaultConnection" "Server=localhost,1433;Database=AssetManagerDb;User Id=sa;Password=SuaSenhaForte!123;TrustServerCertificate=True;"
-dotnet user-secrets --project AssetManagerApi/AssetManagerApi.csproj set "Jwt:Key" "ChaveSecretaSuperSeguraComMaisDe32Bytes!"
-dotnet user-secrets --project AssetManagerApi/AssetManagerApi.csproj set "Auth:DemoUser" "admin"
-dotnet user-secrets --project AssetManagerApi/AssetManagerApi.csproj set "Auth:DemoPassword" "SuaSenhaDeLogin123!"
+# 1. Crie o arquivo de variáveis de ambiente a partir do exemplo
+cp .env.example .env
+
+# 2. Suba SQL Server + API .NET (migrations automáticas) + Frontend React
+docker compose up --build -d
 ```
 
-### 3. Aplicar Migrations e iniciar o Backend
-```bash
-dotnet ef database update --project AssetManagerApi/AssetManagerApi.csproj
-dotnet run --project AssetManagerApi/AssetManagerApi.csproj
-```
-- API disponível em: `http://localhost:5134`
-- Documentação Scalar: `http://localhost:5134/scalar/v1`
+- **Frontend React:** `http://localhost:5173` (credenciais padrão definidas no `.env`: `admin` / `Admin@2026!`)
+- **API .NET:** `http://localhost:5134`
+- **Documentação Scalar:** `http://localhost:5134/scalar/v1`
 
-### 4. Iniciar o Frontend React
-Em outro terminal:
+Para encerrar os containers mantendo os dados do banco:
 ```bash
-cd AssetManagerWeb
-npm install
-npm run dev
+docker compose down
 ```
-- Interface disponível em: `http://localhost:5173`
 
 ---
 
@@ -134,4 +114,5 @@ npm run build
 O projeto segue em evolução contínua conforme o [ROADMAP.md](./ROADMAP.md):
 - [x] Fase 1 — Backend .NET Core, EF Core + SQL Server, Segurança JWT e Testes Unitários (`xUnit`)
 - [x] Fase 2 — Frontend React + TypeScript com CORS e CRUD completo
-- [ ] Fase 3 — Docker Compose (stack completa), Arquitetura de Microsserviços e Deploy em Kubernetes
+- [x] Fase 3 (Dia 7) — Docker & Docker Compose (stack completa)
+- [ ] Fase 3 (Dias 8–9) — Arquitetura de Microsserviços e Deploy em Kubernetes

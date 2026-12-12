@@ -55,7 +55,7 @@ AssetManager/
 | **Backend** | C#, .NET 10, ASP.NET Core Web API, Entity Framework Core, JWT Bearer, Scalar / OpenAPI |
 | **Database** | Microsoft SQL Server (via Docker) |
 | **Frontend** | React 19, TypeScript, Vite, CSS |
-| **Quality & CI** | xUnit, EF Core InMemory, oxlint, GitHub Actions |
+| **Quality, Containers & CI** | xUnit, EF Core InMemory, oxlint, Docker, Docker Compose, Nginx, GitHub Actions |
 
 ---
 
@@ -74,44 +74,24 @@ AssetManager/
 
 ## Running Locally
 
-### Prerequisites
-- [.NET 10 SDK](https://dotnet.microsoft.com/)
-- [Node.js (LTS)](https://nodejs.org/)
-- [Docker](https://www.docker.com/) (to run SQL Server locally)
-
-### 1. Start SQL Server with Docker
-```bash
-docker run -e "ACCEPT_EULA=Y" -e "MSSQL_SA_PASSWORD=YourStrongPassword!123" \
-  -p 1433:1433 --name sqlserver-assetmanager \
-  -d mcr.microsoft.com/mssql/server:2022-latest
-```
-
-### 2. Configure API Secrets (`User Secrets`)
-From the repository root, configure the database connection string, JWT signing key (minimum 32 bytes), and login credentials:
+Prerequisite: [Docker](https://www.docker.com/) with Docker Compose.
 
 ```bash
-dotnet user-secrets --project AssetManagerApi/AssetManagerApi.csproj set "ConnectionStrings:DefaultConnection" "Server=localhost,1433;Database=AssetManagerDb;User Id=sa;Password=YourStrongPassword!123;TrustServerCertificate=True;"
-dotnet user-secrets --project AssetManagerApi/AssetManagerApi.csproj set "Jwt:Key" "SuperSecretJwtSigningKeyWithAtLeast32Bytes!"
-dotnet user-secrets --project AssetManagerApi/AssetManagerApi.csproj set "Auth:DemoUser" "admin"
-dotnet user-secrets --project AssetManagerApi/AssetManagerApi.csproj set "Auth:DemoPassword" "YourLoginPassword123!"
+# 1. Create the environment file from the example template
+cp .env.example .env
+
+# 2. Start SQL Server + .NET API (automatic migrations) + React Frontend
+docker compose up --build -d
 ```
 
-### 3. Apply Migrations & Run Backend
-```bash
-dotnet ef database update --project AssetManagerApi/AssetManagerApi.csproj
-dotnet run --project AssetManagerApi/AssetManagerApi.csproj
-```
-- API URL: `http://localhost:5134`
-- Scalar API docs: `http://localhost:5134/scalar/v1`
+- **React Frontend:** `http://localhost:5173` (default credentials in `.env`: `admin` / `Admin@2026!`)
+- **.NET API:** `http://localhost:5134`
+- **Scalar API docs:** `http://localhost:5134/scalar/v1`
 
-### 4. Run React Frontend
-In a separate terminal:
+To stop the containers while keeping database data persisted:
 ```bash
-cd AssetManagerWeb
-npm install
-npm run dev
+docker compose down
 ```
-- Frontend URL: `http://localhost:5173`
 
 ---
 
@@ -134,4 +114,5 @@ npm run build
 See [ROADMAP.md](./ROADMAP.md) for the full progression plan:
 - [x] Phase 1 — .NET Core Backend, EF Core + SQL Server, JWT Security & Unit Tests (`xUnit`)
 - [x] Phase 2 — React + TypeScript Frontend with CORS & Full CRUD
-- [ ] Phase 3 — Docker Compose (full stack), Microservices Architecture & Kubernetes Deployment
+- [x] Phase 3 (Day 7) — Docker & Docker Compose (full stack)
+- [ ] Phase 3 (Days 8–9) — Microservices Architecture & Kubernetes Deployment
