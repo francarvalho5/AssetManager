@@ -12,14 +12,19 @@ Aplicação full-stack para gerenciamento de carteira de ativos financeiros, des
 
 ```text
 AssetManager/
-├── AssetManagerApi/              # Backend REST API (.NET 10)
+├── AssetManagerApi/              # Backend REST API principal (.NET 10)
 │   ├── Controllers/              # Endpoints REST (AuthController, AtivosController)
 │   ├── Data/                     # AppDbContext (Entity Framework Core)
 │   ├── DTOs/                     # Contratos de entrada/saída com validação
 │   ├── Migrations/               # Migrations do SQL Server
 │   ├── Models/                   # Entidades de domínio (Ativo)
-│   ├── Services/                 # Regras de negócio (IAtivoService, ITokenService)
+│   ├── Services/                 # Regras de negócio, JWT e HttpClient para QuotesApi
 │   └── AssetManagerApi.Tests/    # Testes unitários (xUnit + EF Core InMemory)
+├── AssetManagerQuotesApi/        # Microsserviço de cotações reais (.NET 10)
+│   ├── Controllers/              # Endpoint GET /api/quotes/{ticker}
+│   ├── Models/                   # Contrato de cotação (QuoteDto)
+│   ├── Services/                 # Provedor Yahoo Finance + cache em memória
+│   └── AssetManagerQuotesApi.Tests/ # Testes unitários offline (xUnit)
 ├── AssetManagerWeb/              # Frontend SPA (React 19 + TypeScript + Vite)
 │   └── src/
 │       ├── components/           # Formulário controlado (AtivoForm)
@@ -40,10 +45,15 @@ AssetManager/
 - **Segurança:** autenticação stateless via **JWT Bearer** (`POST /api/auth/login`), comparação de senha em tempo constante (`CryptographicOperations.FixedTimeEquals`), segredos isolados via `User Secrets` / variáveis de ambiente e política de **CORS** restrita às origens autorizadas.
 - **Documentação interativa:** OpenAPI + **Scalar** disponível em ambiente de desenvolvimento (`/scalar/v1`).
 - **Testes automatizados:** suíte de 15 testes unitários em **xUnit** cobrindo regras de negócio (`AtivoDbService`) e geração/validação de tokens (`TokenService`).
+- **Integração entre microsserviços:** consome a `AssetManagerQuotesApi` via `IHttpClientFactory` (`POST /api/ativos/atualizar-cotacoes`) com tratamento de falhas parciais (`503 Service Unavailable`) e endpoint `/health`.
+
+### Microsserviço de Cotações (`AssetManagerQuotesApi`)
+- **Cotações reais de mercado:** consulta cotações da B3 no Yahoo Finance (sufixo `.SA` automático) com **cache em memória** (`IMemoryCache`) para reduzir latência e evitar *rate limit*.
+- **Isolamento e resiliência:** serviço independente com `/health`, container próprio e testes unitários offline (`xUnit`).
 
 ### Frontend (`AssetManagerWeb`)
 - **Autenticação JWT integrada:** fluxo de login com persistência de token e tratamento automático de sessão expirada (`401 Unauthorized`).
-- **CRUD completo na interface:** listagem em tabela com formatação monetária (`BRL`), filtro por tipo, cadastro (`POST`), edição (`PUT`) e exclusão (`DELETE`) com atualização dinâmica da interface.
+- **CRUD completo + Cotações reais:** listagem em tabela com formatação monetária (`BRL`), filtro por tipo, cadastro (`POST`), edição (`PUT`), exclusão (`DELETE`) e botão **Atualizar cotações**.
 - **Feedback claro ao usuário:** estados de carregamento (`loading`), erro com retentativa, mensagens de validação por campo vindas da API (`400` / `409`) e confirmações visuais.
 
 ---
@@ -69,6 +79,9 @@ AssetManager/
 | `POST` | `/api/ativos` | JWT | Cadastra um novo ativo (`201` / `400` / `409`) |
 | `PUT` | `/api/ativos/{id}` | JWT | Atualiza um ativo existente (`204` / `400` / `404` / `409`) |
 | `DELETE` | `/api/ativos/{id}` | JWT | Remove um ativo (`204` / `404`) |
+| `POST` | `/api/ativos/atualizar-cotacoes` | JWT | Sincroniza preços com a `AssetManagerQuotesApi` (`200` / `503`) |
+| `GET` | `/api/quotes/{ticker}` *(porta `5200`)* | Pública | Consulta cotação real na `AssetManagerQuotesApi` (`200` / `404` / `503`) |
+| `GET` | `/health` *(portas `5134` e `5200`)* | Pública | Health check dos microsserviços |
 
 ---
 
@@ -85,8 +98,8 @@ docker compose up --build -d
 ```
 
 - **Frontend React:** `http://localhost:5173` (credenciais padrão definidas no `.env`: `admin` / `Admin@2026!`)
-- **API .NET:** `http://localhost:5134`
-- **Documentação Scalar:** `http://localhost:5134/scalar/v1`
+- **API Principal (.NET):** `http://localhost:5134` (Scalar: `/scalar/v1` | Health: `/health`)
+- **Microsserviço de Cotações (.NET):** `http://localhost:5200` (Scalar: `/scalar/v1` | Health: `/health`)
 
 Para encerrar os containers mantendo os dados do banco:
 ```bash
@@ -98,8 +111,9 @@ docker compose down
 ## Testes e Verificação de Qualidade
 
 ```bash
-# Testes unitários do backend (.NET / xUnit)
+# Testes unitários dos microsserviços (.NET / xUnit)
 dotnet test AssetManagerApi/AssetManagerApi.Tests/AssetManagerApi.Tests.csproj
+dotnet test AssetManagerQuotesApi/AssetManagerQuotesApi.Tests/AssetManagerQuotesApi.Tests.csproj
 
 # Lint e build de produção do frontend (React / TypeScript)
 cd AssetManagerWeb
@@ -115,4 +129,5 @@ O projeto segue em evolução contínua conforme o [ROADMAP.md](./ROADMAP.md):
 - [x] Fase 1 — Backend .NET Core, EF Core + SQL Server, Segurança JWT e Testes Unitários (`xUnit`)
 - [x] Fase 2 — Frontend React + TypeScript com CORS e CRUD completo
 - [x] Fase 3 (Dia 7) — Docker & Docker Compose (stack completa)
-- [ ] Fase 3 (Dias 8–9) — Arquitetura de Microsserviços e Deploy em Kubernetes
+- [x] Fase 3 (Dia 8) — Arquitetura de Microsserviços (`AssetManagerQuotesApi`, `HttpClient`, `/health`)
+- [ ] Fase 3 (Dia 9) — Deploy em Kubernetes
