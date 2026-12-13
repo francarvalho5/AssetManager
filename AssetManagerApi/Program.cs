@@ -31,6 +31,14 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 builder.Services.AddScoped<IAtivoService, AtivoDbService>();
 builder.Services.AddScoped<ITokenService, TokenService>();
+builder.Services.AddHealthChecks();
+
+var quotesApiBaseUrl = builder.Configuration["QuotesApi:BaseUrl"] ?? "http://localhost:5200";
+builder.Services.AddHttpClient<IQuotesClient, QuotesHttpClient>(client =>
+{
+    client.BaseAddress = new Uri(quotesApiBaseUrl.TrimEnd('/') + "/");
+    client.Timeout = TimeSpan.FromSeconds(8);
+});
 
 var jwtKey = builder.Configuration["Jwt:Key"];
 if (string.IsNullOrWhiteSpace(jwtKey) || Encoding.UTF8.GetByteCount(jwtKey) < 32)
@@ -119,6 +127,7 @@ app.UseCors(frontendCorsPolicy);
 app.UseAuthentication();
 app.UseAuthorization();
 
+app.MapHealthChecks("/health");
 app.MapControllers();
 
 app.Run();
