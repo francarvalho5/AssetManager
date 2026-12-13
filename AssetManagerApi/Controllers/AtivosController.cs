@@ -12,10 +12,12 @@ namespace AssetManagerApi.Controllers;
 public class AtivosController : ControllerBase
 {
     private readonly IAtivoService _ativoService;
+    private readonly IQuotesClient _quotesClient;
 
-    public AtivosController(IAtivoService ativoService)
+    public AtivosController(IAtivoService ativoService, IQuotesClient quotesClient)
     {
         _ativoService = ativoService;
+        _quotesClient = quotesClient;
     }
 
     [HttpGet]
@@ -77,5 +79,52 @@ public class AtivosController : ControllerBase
         }
 
         return NoContent();
+    }
+
+    [HttpPost("atualizar-cotacoes")]
+    public async Task<ActionResult<SincronizacaoCotacoesResultDto>> AtualizarCotacoes(CancellationToken cancellationToken)
+    {
+        var ativos = _ativoService.ObterTodos(null);
+        var resultado = new SincronizacaoCotacoesResultDto
+        {
+            TotalAtivos = ativos.Count
+        };
+
+        try
+        {
+            foreach (var ativo in ativos)
+            {
+                var cotacao = await _quotesClient.ObterCotacaoAsync(ativo.Ticker, cancellationToken);
+                if (cotacao is null)
+                {
+                    resultado.NaoEncontrados.Add(ativo.Ticker);
+                    continue;
+                }
+
+                var atualizado = _ativoService.Atualizar(ativo.Id, new AtivoRequestDto
+                {
+                    Ticker = ativo.Ticker,
+                    Nome = ativo.Nome,
+                    Tipo = ativo.Tipo,
+                    PrecoAtual = cotacao.Price
+                });
+
+                if (atualizado)
+                {
+                    resultado.Atualizados++;
+                }
+            }
+
+            return Ok(resultado);
+        }
+        catch (QuotesServiceUnavailableException)
+        {
+            return StatusCode(
+                StatusCodes.Status503ServiceUnavailable,
+                new
+                {
+                    mensagem = "Serviço de cotações indisponível no momento. Os preços atuais foram mantidos."
+                });
+        }
     }
 }

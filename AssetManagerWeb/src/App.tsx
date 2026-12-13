@@ -4,6 +4,7 @@ import { AtivoForm } from './components/AtivoForm';
 import {
   ApiError,
   atualizarAtivo,
+  atualizarCotacoes,
   criarAtivo,
   listarAtivos,
   login,
@@ -12,6 +13,17 @@ import {
 import type { Ativo, AtivoRequest } from './types/ativo';
 
 const TOKEN_STORAGE_KEY = 'assetmanager_jwt_token';
+const THEME_STORAGE_KEY = 'assetmanager_theme';
+
+type Theme = 'light' | 'dark';
+
+function getInitialTheme(): Theme {
+  const saved = localStorage.getItem(THEME_STORAGE_KEY);
+  if (saved === 'light' || saved === 'dark') {
+    return saved;
+  }
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
 
 const currencyFormatter = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
@@ -19,6 +31,7 @@ const currencyFormatter = new Intl.NumberFormat('pt-BR', {
 });
 
 export function App() {
+  const [theme, setTheme] = useState<Theme>(getInitialTheme);
   const [token, setToken] = useState<string>(() => localStorage.getItem(TOKEN_STORAGE_KEY) ?? '');
   const [ativos, setAtivos] = useState<Ativo[]>([]);
   const [loading, setLoading] = useState(() => Boolean(localStorage.getItem(TOKEN_STORAGE_KEY)));
@@ -38,6 +51,7 @@ export function App() {
   );
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [syncingQuotes, setSyncingQuotes] = useState(false);
 
   const encerrarSessaoPorExpiracao = useCallback(() => {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
@@ -82,6 +96,11 @@ export function App() {
     },
     [handleAuthOrError]
   );
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem(THEME_STORAGE_KEY, theme);
+  }, [theme]);
 
   useEffect(() => {
     if (!token) return;
@@ -251,6 +270,35 @@ export function App() {
     }
   }
 
+  async function handleAtualizarCotacoes() {
+    if (!token) return;
+
+    setSyncingQuotes(true);
+    setError(null);
+    setFeedbackMessage(null);
+
+    try {
+      const resultado = await atualizarCotacoes(token);
+      await carregarAtivos(token, tipoFiltro);
+
+      if (resultado.totalAtivos === 0) {
+        setFeedbackMessage('Nenhum ativo cadastrado para atualizar cotações.');
+      } else if (resultado.naoEncontrados.length > 0) {
+        setFeedbackMessage(
+          `Cotações atualizadas: ${resultado.atualizados} de ${resultado.totalAtivos}. Não encontrados: ${resultado.naoEncontrados.join(', ')}.`
+        );
+      } else {
+        setFeedbackMessage(
+          `Cotações reais atualizadas com sucesso (${resultado.atualizados} de ${resultado.totalAtivos} ativo(s)).`
+        );
+      }
+    } catch (err) {
+      handleAuthOrError(err);
+    } finally {
+      setSyncingQuotes(false);
+    }
+  }
+
   return (
     <div className="app-shell">
       <header className="app-header">
@@ -258,11 +306,62 @@ export function App() {
           <h1>AssetManager</h1>
           <p className="subtitle">Carteira de Ativos Financeiros</p>
         </div>
-        {token && (
-          <button type="button" className="btn btn-secondary" onClick={handleLogout}>
-            Sair
+        <div className="header-actions">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+          >
+            {theme === 'dark' ? (
+              <>
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2" />
+                  <path d="M12 20v2" />
+                  <path d="m4.93 4.93 1.41 1.41" />
+                  <path d="m17.66 17.66 1.41 1.41" />
+                  <path d="M2 12h2" />
+                  <path d="M20 12h2" />
+                  <path d="m6.34 17.66-1.41 1.41" />
+                  <path d="m19.07 4.93-1.41 1.41" />
+                </svg>
+                <span>Modo claro</span>
+              </>
+            ) : (
+              <>
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+                </svg>
+                <span>Modo escuro</span>
+              </>
+            )}
           </button>
-        )}
+          {token && (
+            <button type="button" className="btn btn-secondary" onClick={handleLogout}>
+              Sair
+            </button>
+          )}
+        </div>
       </header>
 
       {!token ? (
@@ -362,14 +461,16 @@ export function App() {
                 )}
               </form>
 
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => void carregarAtivos(token, tipoFiltro)}
-                disabled={loading}
-              >
-                {loading ? 'Atualizando...' : 'Atualizar'}
-              </button>
+              <div className="toolbar-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => void handleAtualizarCotacoes()}
+                  disabled={loading || syncingQuotes || ativos.length === 0}
+                >
+                  {syncingQuotes ? 'Buscando cotações...' : 'Atualizar cotações'}
+                </button>
+              </div>
             </div>
 
             {error && (

@@ -1,4 +1,10 @@
-import type { Ativo, AtivoRequest, LoginRequest, LoginResponse } from '../types/ativo';
+import type {
+  Ativo,
+  AtivoRequest,
+  LoginRequest,
+  LoginResponse,
+  SincronizacaoCotacoesResult,
+} from '../types/ativo';
 
 const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5134').replace(/\/+$/, '');
 
@@ -129,4 +135,19 @@ export async function removerAtivo(token: string, id: number): Promise<void> {
   if (!response.ok) {
     throw await parseApiError(response);
   }
+}
+
+export async function atualizarCotacoes(token: string): Promise<SincronizacaoCotacoesResult> {
+  const response = await fetch(`${API_BASE_URL}/api/ativos/atualizar-cotacoes`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!response.ok) {
+    throw await parseApiError(response);
+  }
+
+  return response.json() as Promise<SincronizacaoCotacoesResult>;
 }

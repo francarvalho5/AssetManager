@@ -1,0 +1,6 @@
+bin/
+obj/
+AssetManagerQuotesApi.Tests/
+.vs/
+*.user
+*.suo
