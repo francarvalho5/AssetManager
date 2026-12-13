@@ -22,3 +22,9 @@ export interface LoginResponse {
   token: string;
   expiresAtUtc: string;
 }
+
+export interface SincronizacaoCotacoesResult {
+  totalAtivos: number;
+  atualizados: number;
+  naoEncontrados: string[];
+}
