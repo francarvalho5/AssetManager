@@ -65,7 +65,7 @@ AssetManager/
 | **Backend** | C#, .NET 10, ASP.NET Core Web API, Entity Framework Core, JWT Bearer, Scalar / OpenAPI |
 | **Banco de Dados** | Microsoft SQL Server (via Docker) |
 | **Frontend** | React 19, TypeScript, Vite, CSS |
-| **Qualidade, Containers & CI** | xUnit, EF Core InMemory, oxlint, Docker, Docker Compose, Nginx, GitHub Actions |
+| **Qualidade, Containers & CI** | xUnit, EF Core InMemory, oxlint, Docker, Docker Compose, Kubernetes, Nginx, GitHub Actions |
 
 ---
 
@@ -106,6 +106,31 @@ Para encerrar os containers mantendo os dados do banco:
 docker compose down
 ```
 
+### Deploy Local com Kubernetes (`k8s/`)
+
+Com um cluster local ativo (ex.: Kubernetes do Docker Desktop):
+
+```bash
+# 1. Construir as imagens locais
+docker build -t assetmanager-api:local ./AssetManagerApi
+docker build -t assetmanager-quotes-api:local ./AssetManagerQuotesApi
+docker build -t assetmanager-web:local --build-arg VITE_API_URL=http://localhost:5134 ./AssetManagerWeb
+
+# 2. Criar o Secret local a partir do modelo
+cp k8s/02-secret.yaml.example k8s/02-secret.yaml
+
+# 3. Aplicar todos os manifestos (Namespace, ConfigMap, Secret, SQL Server, QuotesApi, API com 2 réplicas e Web)
+kubectl apply -f k8s/
+
+# 4. Acompanhar os Pods
+kubectl get pods -n assetmanager
+```
+
+Para remover todos os recursos do cluster:
+```bash
+kubectl delete namespace assetmanager
+```
+
 ---
 
 ## Testes e Verificação de Qualidade
@@ -130,4 +155,4 @@ O projeto segue em evolução contínua conforme o [ROADMAP.md](./ROADMAP.md):
 - [x] Fase 2 — Frontend React + TypeScript com CORS e CRUD completo
 - [x] Fase 3 (Dia 7) — Docker & Docker Compose (stack completa)
 - [x] Fase 3 (Dia 8) — Arquitetura de Microsserviços (`AssetManagerQuotesApi`, `HttpClient`, `/health`)
-- [ ] Fase 3 (Dia 9) — Deploy em Kubernetes
+- [x] Fase 3 (Dia 9) — Deploy em Kubernetes (`Deployment` com 2 réplicas, `Service`, `ConfigMap`, `Secret`, *health probes*)
