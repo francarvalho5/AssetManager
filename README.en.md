@@ -65,7 +65,7 @@ AssetManager/
 | **Backend** | C#, .NET 10, ASP.NET Core Web API, Entity Framework Core, JWT Bearer, Scalar / OpenAPI |
 | **Database** | Microsoft SQL Server (via Docker) |
 | **Frontend** | React 19, TypeScript, Vite, CSS |
-| **Quality, Containers & CI** | xUnit, EF Core InMemory, oxlint, Docker, Docker Compose, Nginx, GitHub Actions |
+| **Quality, Containers & CI** | xUnit, EF Core InMemory, oxlint, Docker, Docker Compose, Kubernetes, Nginx, GitHub Actions |
 
 ---
 
@@ -106,6 +106,31 @@ To stop the containers while keeping database data persisted:
 docker compose down
 ```
 
+### Local Kubernetes Deployment (`k8s/`)
+
+With a local cluster running (e.g., Docker Desktop Kubernetes):
+
+```bash
+# 1. Build local images
+docker build -t assetmanager-api:local ./AssetManagerApi
+docker build -t assetmanager-quotes-api:local ./AssetManagerQuotesApi
+docker build -t assetmanager-web:local --build-arg VITE_API_URL=http://localhost:5134 ./AssetManagerWeb
+
+# 2. Create the local Secret from the template
+cp k8s/02-secret.yaml.example k8s/02-secret.yaml
+
+# 3. Apply all manifests (Namespace, ConfigMap, Secret, SQL Server, QuotesApi, API with 2 replicas, and Web)
+kubectl apply -f k8s/
+
+# 4. Check Pods status
+kubectl get pods -n assetmanager
+```
+
+To tear down all cluster resources:
+```bash
+kubectl delete namespace assetmanager
+```
+
 ---
 
 ## Running Tests & Quality Checks
@@ -130,4 +155,4 @@ See [ROADMAP.md](./ROADMAP.md) for the full progression plan:
 - [x] Phase 2 — React + TypeScript Frontend with CORS & Full CRUD
 - [x] Phase 3 (Day 7) — Docker & Docker Compose (full stack)
 - [x] Phase 3 (Day 8) — Microservices Architecture (`AssetManagerQuotesApi`, `HttpClient`, `/health`)
-- [ ] Phase 3 (Day 9) — Kubernetes Deployment
+- [x] Phase 3 (Day 9) — Kubernetes Deployment (`Deployment` with 2 replicas, `Service`, `ConfigMap`, `Secret`, health probes)

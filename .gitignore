@@ -15,6 +15,7 @@ secrets.json
 .env
 .env.*
 !.env.example
+k8s/02-secret.yaml
 
 # Node / React / Vite (Fase 2)
 node_modules/
