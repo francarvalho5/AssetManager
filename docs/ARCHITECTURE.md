@@ -1,0 +1,75 @@
+# Arquitetura do Sistema — AssetManager
+
+Este documento descreve a arquitetura da aplicação **AssetManager**, a comunicação entre seus componentes e as principais decisões técnicas adotadas.
+
+---
+
+## 1. Visão Geral da Arquitetura
+
+O sistema segue uma arquitetura de **microsserviços desacoplados** com frontend SPA, comunicação HTTP interna, persistência relacional e orquestração via containers (Docker Compose para desenvolvimento local e Kubernetes para produção/escala).
+
+```mermaid
+flowchart LR
+    User["Navegador"]
+
+    subgraph Frontend["AssetManagerWeb (Nginx + React 19)"]
+        SPA["SPA TypeScript / Vite"]
+    end
+
+    subgraph Core["AssetManagerApi (.NET 10)"]
+        Auth["AuthController (JWT)"]
+        Ativos["AtivosController (CRUD + Sync)"]
+        QClient["QuotesHttpClient (IHttpClientFactory)"]
+    end
+
+    subgraph Quotes["AssetManagerQuotesApi (.NET 10)"]
+        QCtrl["QuotesController"]
+        Cache["IMemoryCache (TTL 2m)"]
+        Yahoo["YahooFinanceQuoteProvider"]
+    end
+
+    DB[("SQL Server 2022\n(Volume / PVC)")]
+    Ext["Yahoo Finance API (B3 .SA)"]
+
+    User -->|"HTTP :5173"| SPA
+    User -->|"HTTP :5134 (CORS + JWT)"| Auth & Ativos
+    Ativos --> DB
+    Ativos --> QClient
+    QClient -->|"HTTP :8080 (Rede Interna)"| QCtrl
+    QCtrl --> Cache --> Yahoo --> Ext
+```
+
+---
+
+## 2. Componentes
+
+| Serviço | Tecnologia | Responsabilidade | Porta (Container / Host) |
+| :--- | :--- | :--- | :--- |
+| **`AssetManagerWeb`** | React 19, TypeScript, Vite, Nginx | Interface web (login JWT, CRUD, filtro, sincronização de cotações, tema claro/escuro) | `80` / `5173` |
+| **`AssetManagerApi`** | .NET 10, ASP.NET Core, EF Core, JWT | Autenticação, regras de negócio da carteira, persistência no SQL Server e orquestração de cotações | `8080` / `5134` |
+| **`AssetManagerQuotesApi`** | .NET 10, ASP.NET Core, `IMemoryCache` | Consulta de cotações reais da B3 (Yahoo Finance) com cache em memória e isolamento de falhas | `8080` / `5200` *(ClusterIP no K8s)* |
+| **`sqlserver`** | Microsoft SQL Server 2022 | Armazenamento relacional persistente da carteira de ativos | `1433` / `1433` *(ClusterIP no K8s)* |
+
+---
+
+## 3. Decisões Arquiteturais (ADRs)
+
+### ADR-01 — Desacoplamento por Interfaces (`IAtivoService`, `ITokenService`, `IQuotesClient`, `IQuoteProvider`)
+- **Decisão:** Todas as dependências de persistência, autenticação e integrações HTTP são abstraídas por interfaces e injetadas via DI nativo do ASP.NET Core.
+- **Motivo:** Permitiu evoluir do armazenamento em memória para SQL Server/EF Core sem alterar os Controllers e viabilizou testes unitários 100% determinísticos e offline (`xUnit` + `EF Core InMemory` + `FakeQuoteProvider`) no GitHub Actions.
+
+### ADR-02 — Autenticação Stateless com JWT Bearer e Proteção de Segredos
+- **Decisão:** Autenticação via JWT assinado com HMAC-SHA256 (`Jwt:Key` validada com mínimo de 32 bytes no startup — *fail-fast*) e comparação de senha em tempo constante (`CryptographicOperations.FixedTimeEquals`).
+- **Motivo:** Elimina estado de sessão no servidor (essencial para escalar para múltiplas réplicas no Kubernetes) e previne *timing attacks*. Nenhum segredo é versionado no Git (`.env` e `k8s/02-secret.yaml` ignorados no `.gitignore`).
+
+### ADR-03 — Isolamento do Serviço de Cotações e Tratamento de Falha Parcial
+- **Decisão:** A integração externa com o Yahoo Finance foi isolada na `AssetManagerQuotesApi`, consumida pela `AssetManagerApi` via *Typed HttpClient* (`IHttpClientFactory`) com *timeout* explícito.
+- **Motivo:** Evita *socket exhaustion*, isola mudanças de provedor externo e garante **degradação graciosa**: se a `QuotesApi` ficar indisponível, a API principal retorna `503 Service Unavailable` apenas na sincronização de preços, mantendo login e CRUD 100% operacionais.
+
+### ADR-04 — Cache em Memória (`IMemoryCache`) na `QuotesApi`
+- **Decisão:** Cache de 2 minutos por ticker normalizado.
+- **Motivo:** Reduz latência e evita *rate limit* na API externa. *(Trade-off conhecido: em escala com múltiplas réplicas da `QuotesApi`, a evolução natural é migrar para cache distribuído como Redis.)*
+
+### ADR-05 — Containers *Multi-Stage* e Orquestração em Kubernetes
+- **Decisão:** Dockerfiles *multi-stage* (.NET SDK → ASP.NET Runtime; Node → Nginx Alpine) e manifestos em `k8s/` com `Deployment` de 2 réplicas para a `api`, `initContainer` aguardando o banco, `PersistentVolumeClaim` para o SQL Server e `readinessProbe`/`livenessProbe` em `/health`.
+- **Motivo:** Imagens menores e mais seguras em produção, separação clara entre ambiente local (`Docker Compose`) e ambiente orquestrado (`Kubernetes`), com alta disponibilidade e auto-recuperação (*self-healing*).

@@ -30,8 +30,11 @@ AssetManager/
 │       ├── components/           # Controlled asset form (AtivoForm)
 │       ├── services/             # HTTP client with JWT and error parsing
 │       └── types/                # TypeScript interfaces mirroring backend DTOs
+├── k8s/                          # Kubernetes manifests (Deployments, Services, PVC, Probes)
+├── docs/                         # Technical documentation (ARCHITECTURE.md & SPEC.md)
 ├── .github/workflows/ci.yml      # CI pipeline (.NET tests + React lint/build)
-└── ROADMAP.md                    # Project evolution plan
+├── docker-compose.yml            # Local orchestration (SQL Server + APIs + Web)
+└── .env.example                  # Environment variables template
 ```
 
 ---
@@ -148,11 +151,7 @@ npm run build
 
 ---
 
-## Roadmap
+## Technical Documentation
 
-See [ROADMAP.md](./ROADMAP.md) for the full progression plan:
-- [x] Phase 1 — .NET Core Backend, EF Core + SQL Server, JWT Security & Unit Tests (`xUnit`)
-- [x] Phase 2 — React + TypeScript Frontend with CORS & Full CRUD
-- [x] Phase 3 (Day 7) — Docker & Docker Compose (full stack)
-- [x] Phase 3 (Day 8) — Microservices Architecture (`AssetManagerQuotesApi`, `HttpClient`, `/health`)
-- [x] Phase 3 (Day 9) — Kubernetes Deployment (`Deployment` with 2 replicas, `Service`, `ConfigMap`, `Secret`, health probes)
+- **[Architecture & Design Decisions (ADRs)](./docs/ARCHITECTURE.md):** architecture diagram, service responsibilities, and technical decision records.
+- **[Functional & Technical Specification](./docs/SPEC.md):** functional requirements, business rules, validation contracts, and non-functional requirements.

@@ -30,8 +30,11 @@ AssetManager/
 │       ├── components/           # Formulário controlado (AtivoForm)
 │       ├── services/             # Cliente HTTP com tratamento de erros e JWT
 │       └── types/                # Interfaces TypeScript espelhando os DTOs
+├── k8s/                          # Manifestos Kubernetes (Deployments, Services, PVC, Probes)
+├── docs/                         # Documentação técnica (ARCHITECTURE.md e SPEC.md)
 ├── .github/workflows/ci.yml      # Pipeline de CI (testes .NET + lint/build React)
-└── ROADMAP.md                    # Plano de evolução do projeto
+├── docker-compose.yml            # Orquestração local (SQL Server + APIs + Web)
+└── .env.example                  # Modelo de variáveis de ambiente
 ```
 
 ---
@@ -148,11 +151,7 @@ npm run build
 
 ---
 
-## Próximos Passos (Roadmap)
+## Documentação Técnica
 
-O projeto segue em evolução contínua conforme o [ROADMAP.md](./ROADMAP.md):
-- [x] Fase 1 — Backend .NET Core, EF Core + SQL Server, Segurança JWT e Testes Unitários (`xUnit`)
-- [x] Fase 2 — Frontend React + TypeScript com CORS e CRUD completo
-- [x] Fase 3 (Dia 7) — Docker & Docker Compose (stack completa)
-- [x] Fase 3 (Dia 8) — Arquitetura de Microsserviços (`AssetManagerQuotesApi`, `HttpClient`, `/health`)
-- [x] Fase 3 (Dia 9) — Deploy em Kubernetes (`Deployment` com 2 réplicas, `Service`, `ConfigMap`, `Secret`, *health probes*)
+- **[Arquitetura e Decisões Técnicas (ADRs)](./docs/ARCHITECTURE.md):** diagrama da arquitetura, responsabilidades de cada serviço e justificativas das decisões técnicas.
+- **[Especificação Funcional e Técnica](./docs/SPEC.md):** requisitos funcionais, regras de negócio, validações e requisitos não-funcionais.
