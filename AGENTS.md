@@ -56,8 +56,9 @@ Alvos disponíveis para feedback rápido durante o desenvolvimento:
 - `make test-quotes` — build Release e testes xUnit da `AssetManagerQuotesApi`
 - `make test-backend` — todos os testes .NET
 - `make lint-web` — `oxlint` no frontend (deve passar com **0 warnings**)
+- `make test-web` — testes Vitest + Testing Library no frontend
 - `make build-web` — type-check (`tsc -b`) + build Vite
-- `make check-web` — lint + build do frontend
+- `make check-web` — lint + testes + build do frontend
 - `make verify` — executa `test-backend` + `check-web`
 
 **Regra:** o CI (`.github/workflows/ci.yml`) executa os mesmos alvos do `Makefile`. Nunca contorne falhas desabilitando testes, regras de lint ou checagens de tipo.
