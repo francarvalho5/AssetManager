@@ -24,8 +24,9 @@ Este arquivo define as regras operacionais, o fluxo **Spec-Driven Development (S
 1. **Antes de editar qualquer arquivo**, verifique `git status` e a branch atual.
 2. **Nunca commite direto na `main`** nem reaproveite uma branch de outra tarefa/PR já concluído.
 3. Crie sempre uma branch dedicada a partir da `main` atualizada (ex.: `feat/...`, `fix/...`, `chore/...`, `docs/...`).
-4. Siga **Conventional Commits** (`feat(api): ...`, `fix(web): ...`, `docs: ...`, `chore: ...`).
+4. Siga **Conventional Commits em inglês** (`feat(api): ...`, `fix(web): ...`, `docs: ...`, `chore: ...`).
 5. **Nunca versione segredos** (`.env`, `k8s/02-secret.yaml`, chaves de API ou tokens).
+6. **Execução manual de comandos Git de escrita:** agentes de IA **não devem executar** comandos que alteram o estado do Git (`git checkout -b`, `git add`, `git commit`, `git push`, etc.). O agente pode apenas consultar o estado (`git status`, `git diff`, `git log`) e deve fornecer os comandos prontos (ex.: criação de branch, `git add <arquivos>` e `git commit -m "..."`) para execução manual pelo usuário no terminal.
 
 ---
 
