@@ -1,4 +1,4 @@
-.PHONY: help test-api test-quotes test-backend lint-web build-web check-web verify
+.PHONY: help test-api test-quotes test-backend lint-web test-web build-web check-web verify
 
 API_TESTS := AssetManagerApi/AssetManagerApi.Tests/AssetManagerApi.Tests.csproj
 QUOTES_TESTS := AssetManagerQuotesApi/AssetManagerQuotesApi.Tests/AssetManagerQuotesApi.Tests.csproj
@@ -19,9 +19,12 @@ test-backend: test-api test-quotes ## Executa toda a suíte de testes .NET
 lint-web: ## Executa oxlint no frontend (0 warnings)
 	npm --prefix $(WEB_DIR) run lint
 
+test-web: ## Executa testes unitários e de componente do frontend (Vitest)
+	npm --prefix $(WEB_DIR) test
+
 build-web: ## Executa type-check (tsc) e build de produção do frontend
 	npm --prefix $(WEB_DIR) run build
 
-check-web: lint-web build-web ## Executa lint, type-check e build do frontend
+check-web: lint-web test-web build-web ## Executa lint, testes, type-check e build do frontend
 
 verify: test-backend check-web ## Executa o harness completo de verificação
