@@ -13,11 +13,16 @@ public class AtivosController : ControllerBase
 {
     private readonly IAtivoService _ativoService;
     private readonly IQuotesClient _quotesClient;
+    private readonly IAnalyticsClient _analyticsClient;
 
-    public AtivosController(IAtivoService ativoService, IQuotesClient quotesClient)
+    public AtivosController(
+        IAtivoService ativoService,
+        IQuotesClient quotesClient,
+        IAnalyticsClient analyticsClient)
     {
         _ativoService = ativoService;
         _quotesClient = quotesClient;
+        _analyticsClient = analyticsClient;
     }
 
     [HttpGet]
@@ -106,7 +111,8 @@ public class AtivosController : ControllerBase
                     Ticker = ativo.Ticker,
                     Nome = ativo.Nome,
                     Tipo = ativo.Tipo,
-                    PrecoAtual = cotacao.Price
+                    PrecoAtual = cotacao.Price,
+                    Quantidade = ativo.Quantidade
                 });
 
                 if (atualizado)
@@ -125,6 +131,26 @@ public class AtivosController : ControllerBase
                 {
                     mensagem = "Serviço de cotações indisponível no momento. Os preços atuais foram mantidos."
                 });
+        }
+    }
+
+    [HttpGet("analytics")]
+    public async Task<ActionResult<PortfolioAnalyticsResponseDto>> ObterAnalytics(
+        CancellationToken cancellationToken)
+    {
+        var ativos = _ativoService.ObterTodos(null);
+
+        try
+        {
+            var resultado = await _analyticsClient.CalcularAnalyticsAsync(ativos, cancellationToken);
+            return Ok(resultado);
+        }
+        catch (AnalyticsServiceUnavailableException)
+        {
+            return Problem(
+                statusCode: StatusCodes.Status503ServiceUnavailable,
+                title: "Serviço de analytics indisponível",
+                detail: "O serviço de analytics está indisponível no momento. Os demais recursos continuam operacionais.");
         }
     }
 }

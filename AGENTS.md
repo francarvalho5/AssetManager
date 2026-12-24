@@ -10,6 +10,7 @@ Este arquivo define as regras operacionais, o fluxo **Spec-Driven Development (S
 | :--- | :--- |
 | `AssetManagerApi/` | Backend principal (.NET 10, ASP.NET Core, EF Core, SQL Server, JWT) + `AssetManagerApi.Tests/` (xUnit) |
 | `AssetManagerQuotesApi/` | Microsserviço de cotações B3 (.NET 10, Yahoo Finance, `IMemoryCache`) + `AssetManagerQuotesApi.Tests/` (xUnit) |
+| `AssetManagerAnalyticsApi/` | Microsserviço stateless de analytics de carteira (Python 3.12, FastAPI, Pandas, `pytest`, `ruff`) |
 | `AssetManagerWeb/` | Frontend SPA (React 19, TypeScript, Vite, `oxlint`) |
 | `docs/SPEC.md` | Fonte da verdade viva dos requisitos funcionais, contratos e regras do sistema |
 | `docs/ARCHITECTURE.md` | Diagrama de arquitetura, responsabilidades dos serviços e ADRs |
@@ -56,11 +57,14 @@ Alvos disponíveis para feedback rápido durante o desenvolvimento:
 - `make test-api` — build Release e testes xUnit da `AssetManagerApi`
 - `make test-quotes` — build Release e testes xUnit da `AssetManagerQuotesApi`
 - `make test-backend` — todos os testes .NET
+- `make lint-analytics` — `ruff` na `AssetManagerAnalyticsApi`
+- `make test-analytics` — testes `pytest` da `AssetManagerAnalyticsApi`
+- `make check-analytics` — lint + testes do serviço Python de analytics
 - `make lint-web` — `oxlint` no frontend (deve passar com **0 warnings**)
 - `make test-web` — testes Vitest + Testing Library no frontend
 - `make build-web` — type-check (`tsc -b`) + build Vite
 - `make check-web` — lint + testes + build do frontend
-- `make verify` — executa `test-backend` + `check-web`
+- `make verify` — executa `test-backend` + `check-analytics` + `check-web`
 
 **Regra:** o CI (`.github/workflows/ci.yml`) executa os mesmos alvos do `Makefile`. Nunca contorne falhas desabilitando testes, regras de lint ou checagens de tipo.
 

@@ -20,11 +20,13 @@ describe('components/AtivoForm', () => {
     const nomeInput = screen.getByLabelText('Nome');
     const tipoInput = screen.getByLabelText('Tipo');
     const precoInput = screen.getByLabelText('Preço Atual (R$)');
+    const quantidadeInput = screen.getByLabelText('Quantidade');
 
     fireEvent.change(tickerInput, { target: { value: ' petr4 ' } });
     fireEvent.change(nomeInput, { target: { value: ' Petrobras PN ' } });
     fireEvent.change(tipoInput, { target: { value: ' Acao ' } });
     fireEvent.change(precoInput, { target: { value: '38.50' } });
+    fireEvent.change(quantidadeInput, { target: { value: '12.5' } });
 
     fireEvent.click(screen.getByRole('button', { name: 'Cadastrar ativo' }));
 
@@ -34,6 +36,7 @@ describe('components/AtivoForm', () => {
         nome: 'Petrobras PN',
         tipo: 'Acao',
         precoAtual: 38.5,
+        quantidade: 12.5,
       });
     });
 
@@ -41,6 +44,7 @@ describe('components/AtivoForm', () => {
     expect(nomeInput).toHaveValue('');
     expect(tipoInput).toHaveValue('');
     expect(precoInput).toHaveValue(null);
+    expect(quantidadeInput).toHaveValue(null);
   });
 
   it('carrega dados iniciais no modo edição e aciona cancelar edição', () => {
@@ -54,6 +58,7 @@ describe('components/AtivoForm', () => {
           nome: 'CSHG Logística',
           tipo: 'FII',
           precoAtual: 160.25,
+          quantidade: 15,
         }}
         submitting={false}
         error={null}
@@ -67,6 +72,7 @@ describe('components/AtivoForm', () => {
     expect(screen.getByLabelText('Nome')).toHaveValue('CSHG Logística');
     expect(screen.getByLabelText('Tipo')).toHaveValue('FII');
     expect(screen.getByLabelText('Preço Atual (R$)')).toHaveValue(160.25);
+    expect(screen.getByLabelText('Quantidade')).toHaveValue(15);
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar edição' }));
     expect(onCancelEdit).toHaveBeenCalledTimes(1);
@@ -81,6 +87,7 @@ describe('components/AtivoForm', () => {
         fieldErrors={{
           Ticker: ['Ticker é obrigatório.'],
           PrecoAtual: ['Preço deve ser positivo.'],
+          Quantidade: ['A quantidade deve ser maior ou igual a 0,0001.'],
         }}
         onSubmit={vi.fn().mockResolvedValue(false)}
         onCancelEdit={vi.fn()}
@@ -90,5 +97,8 @@ describe('components/AtivoForm', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Falha ao salvar ativo.');
     expect(screen.getByText('Ticker é obrigatório.')).toBeInTheDocument();
     expect(screen.getByText('Preço deve ser positivo.')).toBeInTheDocument();
+    expect(
+      screen.getByText('A quantidade deve ser maior ou igual a 0,0001.')
+    ).toBeInTheDocument();
   });
 });

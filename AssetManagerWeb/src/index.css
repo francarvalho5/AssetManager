@@ -41,6 +41,12 @@
   --status-error-text: #991b1b;
   --status-error-border: #fecaca;
 
+  --status-warning-bg: #fffbeb;
+  --status-warning-text: #92400e;
+  --status-warning-border: #fde68a;
+
+  --bar-track-bg: #e2e8f0;
+
   color: var(--text-primary);
   background-color: var(--bg-page);
   font-synthesis: none;
@@ -88,6 +94,12 @@
   --status-error-bg: #2a1215;
   --status-error-text: #fca5a5;
   --status-error-border: #5c2329;
+
+  --status-warning-bg: #2b2111;
+  --status-warning-text: #fcd34d;
+  --status-warning-border: #5c4319;
+
+  --bar-track-bg: #262626;
 }
 
 * {

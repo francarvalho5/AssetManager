@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, atualizarCotacoes, criarAtivo, listarAtivos } from './api';
+import { ApiError, atualizarCotacoes, criarAtivo, listarAtivos, obterAnalytics } from './api';
 
 describe('services/api', () => {
   afterEach(() => {
@@ -49,6 +49,7 @@ describe('services/api', () => {
         nome: 'Teste',
         tipo: 'Acao',
         precoAtual: 0,
+        quantidade: 0,
       })
     ).rejects.toSatisfy((err: unknown) => {
       expect(err).toBeInstanceOf(ApiError);
@@ -79,6 +80,7 @@ describe('services/api', () => {
         nome: 'Petrobras PN',
         tipo: 'Acao',
         precoAtual: 38.5,
+        quantidade: 10,
       })
     ).rejects.toMatchObject({
       status: 409,
@@ -119,6 +121,59 @@ describe('services/api', () => {
     expect(options?.method).toBe('POST');
     expect(options?.headers).toEqual({
       Authorization: 'Bearer jwt-token-123',
+    });
+  });
+
+  it('obtém resumo de analytics via GET autenticado', async () => {
+    const analyticsEsperado = {
+      valorTotal: 5450,
+      totalAtivos: 2,
+      posicoes: [],
+      alocacaoPorTipo: [
+        { tipo: 'Acao', valorTotal: 3850, percentual: 70.64, quantidadeAtivos: 1 },
+      ],
+      concentracao: {
+        maiorPosicao: { ticker: 'PETR4', percentualCarteira: 70.64 },
+        indiceHhi: 5852.2,
+        nivel: 'Alta',
+      },
+    };
+
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify(analyticsEsperado), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+
+    const resultado = await obterAnalytics('jwt-token-123');
+
+    expect(resultado).toEqual(analyticsEsperado);
+    const [calledUrl, options] = fetchMock.mock.calls[0];
+    expect(String(calledUrl)).toMatch(/\/api\/ativos\/analytics$/);
+    expect(options?.headers).toEqual({
+      Authorization: 'Bearer jwt-token-123',
+    });
+  });
+
+  it('extrai detail de ProblemDetails quando analytics retorna 503', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          title: 'Serviço de analytics indisponível',
+          status: 503,
+          detail: 'O serviço de analytics está indisponível no momento.',
+        }),
+        {
+          status: 503,
+          headers: { 'Content-Type': 'application/problem+json' },
+        }
+      )
+    );
+
+    await expect(obterAnalytics('jwt-token-123')).rejects.toMatchObject({
+      status: 503,
+      message: 'O serviço de analytics está indisponível no momento.',
     });
   });
 });

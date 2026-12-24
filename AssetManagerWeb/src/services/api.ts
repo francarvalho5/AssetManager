@@ -3,6 +3,7 @@ import type {
   AtivoRequest,
   LoginRequest,
   LoginResponse,
+  PortfolioAnalytics,
   SincronizacaoCotacoesResult,
 } from '../types/ativo';
 
@@ -150,4 +151,18 @@ export async function atualizarCotacoes(token: string): Promise<SincronizacaoCot
   }
 
   return response.json() as Promise<SincronizacaoCotacoesResult>;
+}
+
+export async function obterAnalytics(token: string): Promise<PortfolioAnalytics> {
+  const response = await fetch(`${API_BASE_URL}/api/ativos/analytics`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!response.ok) {
+    throw await parseApiError(response);
+  }
+
+  return response.json() as Promise<PortfolioAnalytics>;
 }

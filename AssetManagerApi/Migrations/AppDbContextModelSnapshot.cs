@@ -38,6 +38,12 @@ namespace AssetManagerApi.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<decimal>("Quantidade")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)")
+                        .HasDefaultValue(1m);
+
                     b.Property<string>("Ticker")
                         .IsRequired()
                         .HasMaxLength(20)

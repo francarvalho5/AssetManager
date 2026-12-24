@@ -97,7 +97,8 @@ public class ApiIntegrationTests
             Ticker = "  petr4 ",
             Nome = " Petrobras PN ",
             Tipo = " Ação ",
-            PrecoAtual = 38.50m
+            PrecoAtual = 38.50m,
+            Quantidade = 12.5m
         });
 
         Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
@@ -106,13 +107,15 @@ public class ApiIntegrationTests
         Assert.NotNull(criado);
         Assert.Equal("PETR4", criado.Ticker);
         Assert.Equal("Petrobras PN", criado.Nome);
+        Assert.Equal(12.5m, criado.Quantidade);
 
         // GET /api/ativos?tipo=Ação -> 200 OK
         var listResponse = await client.GetAsync("/api/ativos?tipo=A%C3%A7%C3%A3o");
         Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
         var lista = await listResponse.Content.ReadFromJsonAsync<List<Ativo>>();
         Assert.NotNull(lista);
-        Assert.Single(lista);
+        var itemListado = Assert.Single(lista);
+        Assert.Equal(12.5m, itemListado.Quantidade);
 
         // PUT /api/ativos/{id} -> 204 No Content
         var updateResponse = await client.PutAsJsonAsync($"/api/ativos/{criado.Id}", new AtivoRequestDto
@@ -120,7 +123,8 @@ public class ApiIntegrationTests
             Ticker = "PETR3",
             Nome = "Petrobras ON",
             Tipo = "Ação",
-            PrecoAtual = 41.20m
+            PrecoAtual = 41.20m,
+            Quantidade = 25.75m
         });
         Assert.Equal(HttpStatusCode.NoContent, updateResponse.StatusCode);
 
@@ -131,6 +135,7 @@ public class ApiIntegrationTests
         Assert.NotNull(atualizado);
         Assert.Equal("PETR3", atualizado.Ticker);
         Assert.Equal(41.20m, atualizado.PrecoAtual);
+        Assert.Equal(25.75m, atualizado.Quantidade);
 
         // DELETE /api/ativos/{id} -> 204 No Content
         var deleteResponse = await client.DeleteAsync($"/api/ativos/{criado.Id}");
@@ -152,7 +157,8 @@ public class ApiIntegrationTests
             Ticker = "",
             Nome = "",
             Tipo = "Ação",
-            PrecoAtual = 0m
+            PrecoAtual = 0m,
+            Quantidade = 0m
         });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -162,6 +168,7 @@ public class ApiIntegrationTests
         Assert.True(doc.RootElement.TryGetProperty("errors", out var errors));
         Assert.True(errors.TryGetProperty("Ticker", out _));
         Assert.True(errors.TryGetProperty("PrecoAtual", out _));
+        Assert.True(errors.TryGetProperty("Quantidade", out _));
     }
 
     [Fact]
@@ -175,7 +182,8 @@ public class ApiIntegrationTests
             Ticker = "VALE3",
             Nome = "Vale ON",
             Tipo = "Ação",
-            PrecoAtual = 60m
+            PrecoAtual = 60m,
+            Quantidade = 10m
         });
         Assert.Equal(HttpStatusCode.Created, first.StatusCode);
 
@@ -184,7 +192,8 @@ public class ApiIntegrationTests
             Ticker = "  vale3 ",
             Nome = "Vale Duplicada",
             Tipo = "Ação",
-            PrecoAtual = 61m
+            PrecoAtual = 61m,
+            Quantidade = 5m
         });
 
         Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
@@ -202,7 +211,8 @@ public class ApiIntegrationTests
             Ticker = "PETR4",
             Nome = "Petrobras PN",
             Tipo = "Ação",
-            PrecoAtual = 38.00m
+            PrecoAtual = 38.00m,
+            Quantidade = 50m
         });
         var petr = await petrResponse.Content.ReadFromJsonAsync<Ativo>();
         Assert.NotNull(petr);
@@ -212,7 +222,8 @@ public class ApiIntegrationTests
             Ticker = "INEXIST99",
             Nome = "Ativo Inexistente",
             Tipo = "Ação",
-            PrecoAtual = 10.00m
+            PrecoAtual = 10.00m,
+            Quantidade = 2m
         });
 
         var syncResponse = await client.PostAsync("/api/ativos/atualizar-cotacoes", content: null);
@@ -227,6 +238,7 @@ public class ApiIntegrationTests
         var petrAtualizado = await client.GetFromJsonAsync<Ativo>($"/api/ativos/{petr.Id}");
         Assert.NotNull(petrAtualizado);
         Assert.Equal(42.75m, petrAtualizado.PrecoAtual);
+        Assert.Equal(50m, petrAtualizado.Quantidade);
     }
 
     [Fact]
@@ -241,7 +253,8 @@ public class ApiIntegrationTests
             Ticker = "ITUB4",
             Nome = "Itaú PN",
             Tipo = "Ação",
-            PrecoAtual = 34.50m
+            PrecoAtual = 34.50m,
+            Quantidade = 15m
         });
         var criado = await createResponse.Content.ReadFromJsonAsync<Ativo>();
         Assert.NotNull(criado);
@@ -253,5 +266,112 @@ public class ApiIntegrationTests
         var preservado = await client.GetFromJsonAsync<Ativo>($"/api/ativos/{criado.Id}");
         Assert.NotNull(preservado);
         Assert.Equal(34.50m, preservado.PrecoAtual);
+        Assert.Equal(15m, preservado.Quantidade);
+    }
+
+    [Fact]
+    public async Task AtualizarAtivo_ComQuantidadeNegativa_DeveRetornar400ComProblemDetails()
+    {
+        using var factory = new AssetManagerApiFactory();
+        using var client = await CriarClienteAutenticadoAsync(factory);
+
+        var createResponse = await client.PostAsJsonAsync("/api/ativos", new AtivoRequestDto
+        {
+            Ticker = "PETR4",
+            Nome = "Petrobras PN",
+            Tipo = "Acao",
+            PrecoAtual = 38.50m,
+            Quantidade = 10m
+        });
+        var criado = await createResponse.Content.ReadFromJsonAsync<Ativo>();
+        Assert.NotNull(criado);
+
+        var updateResponse = await client.PutAsJsonAsync($"/api/ativos/{criado.Id}", new AtivoRequestDto
+        {
+            Ticker = "PETR4",
+            Nome = "Petrobras PN",
+            Tipo = "Acao",
+            PrecoAtual = 38.50m,
+            Quantidade = -5m
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, updateResponse.StatusCode);
+        Assert.Equal("application/problem+json", updateResponse.Content.Headers.ContentType?.MediaType);
+
+        using var doc = JsonDocument.Parse(await updateResponse.Content.ReadAsStringAsync());
+        Assert.True(doc.RootElement.TryGetProperty("errors", out var errors));
+        Assert.True(errors.TryGetProperty("Quantidade", out _));
+    }
+
+    [Fact]
+    public async Task ObterAnalytics_CarteiraVazia_DeveRetornar200ComValoresZerados()
+    {
+        using var factory = new AssetManagerApiFactory();
+        using var client = await CriarClienteAutenticadoAsync(factory);
+
+        var response = await client.GetAsync("/api/ativos/analytics");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var resumo = await response.Content.ReadFromJsonAsync<PortfolioAnalyticsResponseDto>();
+        Assert.NotNull(resumo);
+        Assert.Equal(0m, resumo.ValorTotal);
+        Assert.Equal(0, resumo.TotalAtivos);
+        Assert.Empty(resumo.Posicoes);
+        Assert.Empty(resumo.AlocacaoPorTipo);
+        Assert.Null(resumo.Concentracao.MaiorPosicao);
+        Assert.Equal(0m, resumo.Concentracao.IndiceHhi);
+        Assert.Equal("N/A", resumo.Concentracao.Nivel);
+    }
+
+    [Fact]
+    public async Task ObterAnalytics_ComAtivos_DeveRetornarResumoCalculado()
+    {
+        using var factory = new AssetManagerApiFactory();
+        using var client = await CriarClienteAutenticadoAsync(factory);
+
+        await client.PostAsJsonAsync("/api/ativos", new AtivoRequestDto
+        {
+            Ticker = "PETR4",
+            Nome = "Petrobras PN",
+            Tipo = "Acao",
+            PrecoAtual = 38.50m,
+            Quantidade = 100m
+        });
+
+        await client.PostAsJsonAsync("/api/ativos", new AtivoRequestDto
+        {
+            Ticker = "HGLG11",
+            Nome = "CSHG Logística",
+            Tipo = "FII",
+            PrecoAtual = 160.00m,
+            Quantidade = 10m
+        });
+
+        var response = await client.GetAsync("/api/ativos/analytics");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var resumo = await response.Content.ReadFromJsonAsync<PortfolioAnalyticsResponseDto>();
+        Assert.NotNull(resumo);
+        Assert.Equal(5450.00m, resumo.ValorTotal);
+        Assert.Equal(2, resumo.TotalAtivos);
+        Assert.Equal("PETR4", resumo.Concentracao.MaiorPosicao?.Ticker);
+        Assert.Equal("Alta", resumo.Concentracao.Nivel);
+        Assert.Equal(2, factory.AnalyticsClient.LastReceivedAtivos.Count);
+    }
+
+    [Fact]
+    public async Task ObterAnalytics_QuandoServicoIndisponivel_DeveRetornar503ComProblemDetailsEManterCrudOperacional()
+    {
+        using var factory = new AssetManagerApiFactory();
+        factory.AnalyticsClient.SimulateUnavailable = true;
+        using var client = await CriarClienteAutenticadoAsync(factory);
+
+        var response = await client.GetAsync("/api/ativos/analytics");
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+
+        var ativosResponse = await client.GetAsync("/api/ativos");
+        Assert.Equal(HttpStatusCode.OK, ativosResponse.StatusCode);
     }
 }

@@ -7,9 +7,9 @@ public class AtivoService : IAtivoService
 {
     private readonly List<Ativo> _ativos =
     [
-        new Ativo { Id = 1, Ticker = "PETR4", Nome = "Petrobras PN", Tipo = "Ação", PrecoAtual = 38.50m },
-        new Ativo { Id = 2, Ticker = "VALE3", Nome = "Vale ON", Tipo = "Ação", PrecoAtual = 62.10m },
-        new Ativo { Id = 3, Ticker = "CDB-LIQ", Nome = "CDB Liquidez Diária", Tipo = "Renda Fixa", PrecoAtual = 1000.00m }
+        new Ativo { Id = 1, Ticker = "PETR4", Nome = "Petrobras PN", Tipo = "Ação", PrecoAtual = 38.50m, Quantidade = 100m },
+        new Ativo { Id = 2, Ticker = "VALE3", Nome = "Vale ON", Tipo = "Ação", PrecoAtual = 62.10m, Quantidade = 50m },
+        new Ativo { Id = 3, Ticker = "CDB-LIQ", Nome = "CDB Liquidez Diária", Tipo = "Renda Fixa", PrecoAtual = 1000.00m, Quantidade = 1m }
     ];
 
     private int _proximoId = 4;
@@ -47,7 +47,8 @@ public class AtivoService : IAtivoService
             Ticker = novoAtivo.Ticker,
             Nome = novoAtivo.Nome,
             Tipo = novoAtivo.Tipo,
-            PrecoAtual = novoAtivo.PrecoAtual
+            PrecoAtual = novoAtivo.PrecoAtual,
+            Quantidade = novoAtivo.Quantidade
         };
 
         _ativos.Add(ativo);
@@ -66,6 +67,7 @@ public class AtivoService : IAtivoService
         existente.Nome = ativoAtualizado.Nome;
         existente.Tipo = ativoAtualizado.Tipo;
         existente.PrecoAtual = ativoAtualizado.PrecoAtual;
+        existente.Quantidade = ativoAtualizado.Quantidade;
         return true;
     }
 

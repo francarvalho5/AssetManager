@@ -30,6 +30,14 @@ services:
     ports:
       - "5200:8080"
 
+  analytics-api:
+    build:
+      context: ./AssetManagerAnalyticsApi
+      dockerfile: Dockerfile
+    container_name: assetmanager-analytics-api
+    ports:
+      - "5300:8000"
+
   api:
     build:
       context: ./AssetManagerApi
@@ -40,6 +48,8 @@ services:
         condition: service_healthy
       quotes-api:
         condition: service_started
+      analytics-api:
+        condition: service_started
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__DefaultConnection: Server=sqlserver,1433;Database=AssetManagerDb;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;
@@ -48,6 +58,7 @@ services:
       Auth__DemoPassword: ${AUTH_DEMO_PASSWORD}
       Cors__AllowedOrigins__0: http://localhost:5173
       QuotesApi__BaseUrl: http://quotes-api:8080
+      AnalyticsApi__BaseUrl: http://analytics-api:8000
     ports:
       - "5134:8080"
 

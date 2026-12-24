@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import './App.css';
+import { AnalyticsPanel } from './components/AnalyticsPanel';
 import { AtivoForm } from './components/AtivoForm';
 import {
   ApiError,
@@ -8,9 +9,10 @@ import {
   criarAtivo,
   listarAtivos,
   login,
+  obterAnalytics,
   removerAtivo,
 } from './services/api';
-import type { Ativo, AtivoRequest } from './types/ativo';
+import type { Ativo, AtivoRequest, PortfolioAnalytics } from './types/ativo';
 
 const TOKEN_STORAGE_KEY = 'assetmanager_jwt_token';
 const THEME_STORAGE_KEY = 'assetmanager_theme';
@@ -28,6 +30,11 @@ function getInitialTheme(): Theme {
 const currencyFormatter = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
   currency: 'BRL',
+});
+
+const quantityFormatter = new Intl.NumberFormat('pt-BR', {
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 4,
 });
 
 export function App() {
@@ -53,10 +60,18 @@ export function App() {
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [syncingQuotes, setSyncingQuotes] = useState(false);
 
+  const [analytics, setAnalytics] = useState<PortfolioAnalytics | null>(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(() =>
+    Boolean(localStorage.getItem(TOKEN_STORAGE_KEY))
+  );
+  const [analyticsError, setAnalyticsError] = useState<string | null>(null);
+
   const encerrarSessaoPorExpiracao = useCallback(() => {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
     setToken('');
     setAtivos([]);
+    setAnalytics(null);
+    setAnalyticsError(null);
     setAtivoEmEdicao(null);
     setFormError(null);
     setFormFieldErrors(undefined);
@@ -97,6 +112,31 @@ export function App() {
     [handleAuthOrError]
   );
 
+  const carregarAnalytics = useCallback(
+    async (authToken: string) => {
+      setAnalyticsLoading(true);
+      setAnalyticsError(null);
+
+      try {
+        const resumo = await obterAnalytics(authToken);
+        setAnalytics(resumo);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          encerrarSessaoPorExpiracao();
+          return;
+        }
+        setAnalyticsError(
+          err instanceof Error
+            ? err.message
+            : 'Não foi possível carregar os dados analíticos da carteira.'
+        );
+      } finally {
+        setAnalyticsLoading(false);
+      }
+    },
+    [encerrarSessaoPorExpiracao]
+  );
+
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem(THEME_STORAGE_KEY, theme);
@@ -124,10 +164,36 @@ export function App() {
         }
       });
 
+    obterAnalytics(token)
+      .then((resumo) => {
+        if (!cancelled) {
+          setAnalytics(resumo);
+          setAnalyticsError(null);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          if (err instanceof ApiError && err.status === 401) {
+            encerrarSessaoPorExpiracao();
+            return;
+          }
+          setAnalyticsError(
+            err instanceof Error
+              ? err.message
+              : 'Não foi possível carregar os dados analíticos da carteira.'
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setAnalyticsLoading(false);
+        }
+      });
+
     return () => {
       cancelled = true;
     };
-  }, [token, handleAuthOrError]);
+  }, [token, handleAuthOrError, encerrarSessaoPorExpiracao]);
 
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -138,6 +204,7 @@ export function App() {
       const response = await login({ username, password });
       localStorage.setItem(TOKEN_STORAGE_KEY, response.token);
       setLoading(true);
+      setAnalyticsLoading(true);
       setToken(response.token);
       setPassword('');
     } catch (err) {
@@ -151,6 +218,8 @@ export function App() {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
     setToken('');
     setAtivos([]);
+    setAnalytics(null);
+    setAnalyticsError(null);
     setAtivoEmEdicao(null);
     setError(null);
     setFormError(null);
@@ -209,6 +278,7 @@ export function App() {
         setFeedbackMessage(`Ativo ${criado.ticker} cadastrado com sucesso.`);
       }
 
+      void carregarAnalytics(token);
       return true;
     } catch (err) {
       if (err instanceof ApiError) {
@@ -263,6 +333,7 @@ export function App() {
       }
 
       setFeedbackMessage(`Ativo ${ativo.ticker} excluído com sucesso.`);
+      void carregarAnalytics(token);
     } catch (err) {
       handleAuthOrError(err);
     } finally {
@@ -280,6 +351,7 @@ export function App() {
     try {
       const resultado = await atualizarCotacoes(token);
       await carregarAtivos(token, tipoFiltro);
+      void carregarAnalytics(token);
 
       if (resultado.totalAtivos === 0) {
         setFeedbackMessage('Nenhum ativo cadastrado para atualizar cotações.');
@@ -422,6 +494,13 @@ export function App() {
             onCancelEdit={handleCancelarEdicao}
           />
 
+          <AnalyticsPanel
+            analytics={analytics}
+            loading={analyticsLoading}
+            error={analyticsError}
+            onRetry={() => void carregarAnalytics(token)}
+          />
+
           <main className="card">
             {feedbackMessage && (
               <div className="status-box status-success" role="status">
@@ -503,6 +582,8 @@ export function App() {
                       <th>Nome</th>
                       <th>Tipo</th>
                       <th>Preço Atual</th>
+                      <th>Quantidade</th>
+                      <th>Valor Total</th>
                       <th className="actions-col">Ações</th>
                     </tr>
                   </thead>
@@ -519,6 +600,12 @@ export function App() {
                         </td>
                         <td className="price-cell">
                           {currencyFormatter.format(ativo.precoAtual)}
+                        </td>
+                        <td className="price-cell">
+                          {quantityFormatter.format(ativo.quantidade)}
+                        </td>
+                        <td className="price-cell">
+                          {currencyFormatter.format(ativo.precoAtual * ativo.quantidade)}
                         </td>
                         <td className="actions-cell">
                           <button

@@ -34,6 +34,9 @@ export function AtivoForm({
   const [precoAtual, setPrecoAtual] = useState(
     ativoEmEdicao ? String(ativoEmEdicao.precoAtual) : ''
   );
+  const [quantidade, setQuantidade] = useState(
+    ativoEmEdicao ? String(ativoEmEdicao.quantidade) : ''
+  );
 
   const isEditing = ativoEmEdicao !== null;
 
@@ -41,11 +44,13 @@ export function AtivoForm({
     event.preventDefault();
 
     const precoNumerico = Number(precoAtual.replace(',', '.'));
+    const quantidadeNumerica = Number(quantidade.replace(',', '.'));
     const payload: AtivoRequest = {
       ticker: ticker.trim().toUpperCase(),
       nome: nome.trim(),
       tipo: tipo.trim(),
       precoAtual: Number.isFinite(precoNumerico) ? precoNumerico : 0,
+      quantidade: Number.isFinite(quantidadeNumerica) ? quantidadeNumerica : 0,
     };
 
     const ok = await onSubmit(payload);
@@ -54,6 +59,7 @@ export function AtivoForm({
       setNome('');
       setTipo('');
       setPrecoAtual('');
+      setQuantidade('');
     }
   }
 
@@ -61,6 +67,7 @@ export function AtivoForm({
   const nomeError = getFieldError(fieldErrors, 'nome');
   const tipoError = getFieldError(fieldErrors, 'tipo');
   const precoError = getFieldError(fieldErrors, 'precoAtual');
+  const quantidadeError = getFieldError(fieldErrors, 'quantidade');
 
   return (
     <section className="card form-card" aria-label={isEditing ? 'Editar ativo' : 'Cadastrar ativo'}>
@@ -152,6 +159,21 @@ export function AtivoForm({
               disabled={submitting}
             />
             {precoError && <span className="field-error">{precoError}</span>}
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="ativo-quantidade">Quantidade</label>
+            <input
+              id="ativo-quantidade"
+              type="number"
+              step="0.0001"
+              min="0.0001"
+              value={quantidade}
+              onChange={(e) => setQuantidade(e.target.value)}
+              placeholder="Ex.: 100"
+              disabled={submitting}
+            />
+            {quantidadeError && <span className="field-error">{quantidadeError}</span>}
           </div>
         </div>
 
