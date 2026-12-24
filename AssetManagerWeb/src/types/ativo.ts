@@ -4,6 +4,7 @@ export interface Ativo {
   nome: string;
   tipo: string;
   precoAtual: number;
+  quantidade: number;
 }
 
 export interface AtivoRequest {
@@ -11,6 +12,7 @@ export interface AtivoRequest {
   nome: string;
   tipo: string;
   precoAtual: number;
+  quantidade: number;
 }
 
 export interface LoginRequest {
@@ -27,4 +29,42 @@ export interface SincronizacaoCotacoesResult {
   totalAtivos: number;
   atualizados: number;
   naoEncontrados: string[];
+}
+
+export interface PosicaoAnalytics {
+  ticker: string;
+  nome: string;
+  tipo: string;
+  precoAtual: number;
+  quantidade: number;
+  valorPosicao: number;
+  percentualCarteira: number;
+}
+
+export interface AlocacaoPorTipo {
+  tipo: string;
+  valorTotal: number;
+  percentual: number;
+  quantidadeAtivos: number;
+}
+
+export interface MaiorPosicao {
+  ticker: string;
+  percentualCarteira: number;
+}
+
+export type NivelConcentracao = 'N/A' | 'Baixa' | 'Moderada' | 'Alta';
+
+export interface ConcentracaoCarteira {
+  maiorPosicao: MaiorPosicao | null;
+  indiceHhi: number;
+  nivel: NivelConcentracao;
+}
+
+export interface PortfolioAnalytics {
+  valorTotal: number;
+  totalAtivos: number;
+  posicoes: PosicaoAnalytics[];
+  alocacaoPorTipo: AlocacaoPorTipo[];
+  concentracao: ConcentracaoCarteira;
 }

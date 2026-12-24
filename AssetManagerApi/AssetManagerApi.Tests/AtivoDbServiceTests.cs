@@ -27,7 +27,8 @@ public class AtivoDbServiceTests
             Ticker = "  petr4 ",
             Nome = "  Petrobras PN  ",
             Tipo = "  Ação ",
-            PrecoAtual = 38.50m
+            PrecoAtual = 38.50m,
+            Quantidade = 12.5m
         });
 
         Assert.True(criado.Id > 0);
@@ -35,6 +36,7 @@ public class AtivoDbServiceTests
         Assert.Equal("Petrobras PN", criado.Nome);
         Assert.Equal("Ação", criado.Tipo);
         Assert.Equal(38.50m, criado.PrecoAtual);
+        Assert.Equal(12.5m, criado.Quantidade);
         Assert.Single(context.Ativos);
     }
 
@@ -135,14 +137,15 @@ public class AtivoDbServiceTests
     {
         using var context = CriarContextoEmMemoria();
         var service = new AtivoDbService(context);
-        var criado = service.Criar(new AtivoRequestDto { Ticker = "PETR4", Nome = "Petrobras PN", Tipo = "Ação", PrecoAtual = 38m });
+        var criado = service.Criar(new AtivoRequestDto { Ticker = "PETR4", Nome = "Petrobras PN", Tipo = "Ação", PrecoAtual = 38m, Quantidade = 10m });
 
         var atualizado = service.Atualizar(criado.Id, new AtivoRequestDto
         {
             Ticker = " petr3 ",
             Nome = " Petrobras ON ",
             Tipo = " Ação ",
-            PrecoAtual = 41.25m
+            PrecoAtual = 41.25m,
+            Quantidade = 25.5m
         });
 
         Assert.True(atualizado);
@@ -151,6 +154,7 @@ public class AtivoDbServiceTests
         Assert.Equal("PETR3", recarregado.Ticker);
         Assert.Equal("Petrobras ON", recarregado.Nome);
         Assert.Equal(41.25m, recarregado.PrecoAtual);
+        Assert.Equal(25.5m, recarregado.Quantidade);
     }
 
     [Fact]

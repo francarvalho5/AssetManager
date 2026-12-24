@@ -47,7 +47,8 @@ public class AtivoDbService : IAtivoService
             Ticker = novoAtivo.Ticker.Trim().ToUpperInvariant(),
             Nome = novoAtivo.Nome.Trim(),
             Tipo = novoAtivo.Tipo.Trim(),
-            PrecoAtual = novoAtivo.PrecoAtual
+            PrecoAtual = novoAtivo.PrecoAtual,
+            Quantidade = novoAtivo.Quantidade
         };
 
         _context.Ativos.Add(ativo);
@@ -67,6 +68,7 @@ public class AtivoDbService : IAtivoService
         existente.Nome = ativoAtualizado.Nome.Trim();
         existente.Tipo = ativoAtualizado.Tipo.Trim();
         existente.PrecoAtual = ativoAtualizado.PrecoAtual;
+        existente.Quantidade = ativoAtualizado.Quantidade;
 
         _context.SaveChanges();
         return true;

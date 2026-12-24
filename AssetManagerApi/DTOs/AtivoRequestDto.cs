@@ -15,4 +15,7 @@ public class AtivoRequestDto
 
     [Range(0.01, double.MaxValue, ErrorMessage = "O preço deve ser maior que zero.")]
     public decimal PrecoAtual { get; set; }
+
+    [Range(0.0001, double.MaxValue, ErrorMessage = "A quantidade deve ser maior ou igual a 0,0001.")]
+    public decimal Quantidade { get; set; }
 }

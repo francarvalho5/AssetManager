@@ -40,6 +40,13 @@ builder.Services.AddHttpClient<IQuotesClient, QuotesHttpClient>(client =>
     client.Timeout = TimeSpan.FromSeconds(8);
 });
 
+var analyticsApiBaseUrl = builder.Configuration["AnalyticsApi:BaseUrl"] ?? "http://localhost:5300";
+builder.Services.AddHttpClient<IAnalyticsClient, AnalyticsHttpClient>(client =>
+{
+    client.BaseAddress = new Uri(analyticsApiBaseUrl.TrimEnd('/') + "/");
+    client.Timeout = TimeSpan.FromSeconds(8);
+});
+
 var jwtKey = builder.Configuration["Jwt:Key"];
 if (string.IsNullOrWhiteSpace(jwtKey) || Encoding.UTF8.GetByteCount(jwtKey) < 32)
 {

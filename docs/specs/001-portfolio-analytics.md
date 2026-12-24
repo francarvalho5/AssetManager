@@ -1,6 +1,6 @@
 # Spec 001 — Quantidade de Ativos e Microsserviço de Analytics da Carteira
 
-- **Status:** `Aprovada`
+- **Status:** `Implementada`
 - **Data:** 2026-12-16
 - **Serviços impactados:** `AssetManagerApi` | `AssetManagerAnalyticsApi` *(novo)* | `AssetManagerWeb` | `Infra/CI`
 
@@ -195,20 +195,20 @@ Alteração na tabela `Ativos` via migration EF Core:
 
 ## 5. Critérios de Aceite Verificáveis
 
-- [ ] **CA-01:** Dado um usuário autenticado, quando cria (`POST /api/ativos`) ou atualiza (`PUT /api/ativos/{id}`) um ativo com `quantidade = 12.5`, então o valor é persistido e retornado corretamente em `GET /api/ativos` e `GET /api/ativos/{id}`.
-- [ ] **CA-02:** Dado um payload com `quantidade <= 0` (ex.: `0` ou `-5`), quando enviado a `POST /api/ativos` ou `PUT /api/ativos/{id}`, então a `AssetManagerApi` retorna `400 Bad Request` com `ProblemDetails`.
-- [ ] **CA-03:** Dado uma lista de ativos válida enviada a `POST /api/analytics/portfolio`, quando processada pelo Pandas na `AssetManagerAnalyticsApi`, então retorna `200 OK` com `valorTotal`, `totalAtivos`, `posicoes` ordenadas, `alocacaoPorTipo`, `maiorPosicao`, `indiceHhi` e `nivel` matematicamente corretos.
-- [ ] **CA-04:** Dado uma carteira vazia (`{"ativos": []}`), quando enviada a `POST /api/analytics/portfolio` (ou consultada via `GET /api/ativos/analytics`), então retorna `200 OK` com valores zerados, listas vazias e `concentracao.nivel = "N/A"`, sem erro de divisão por zero.
-- [ ] **CA-05:** Dado que a `AssetManagerAnalyticsApi` está indisponível ou retorna erro/timeout, quando `GET /api/ativos/analytics` é chamado na `AssetManagerApi`, então retorna `503 Service Unavailable` com `ProblemDetails` e os demais endpoints permanecem operacionais.
-- [ ] **CA-06:** Dado o endpoint `GET /health` da `AssetManagerAnalyticsApi`, quando consultado, então retorna `200 OK`.
-- [ ] **CA-07:** Dado o `AssetManagerWeb`, o formulário permite informar/editar `Quantidade`, a tabela exibe `Quantidade` e `Valor Total` formatados, e o painel acima da tabela renderiza os cards de resumo e as barras de alocação por tipo (ou aviso de indisponibilidade caso a API retorne `503`).
-- [ ] **CA-08:** `make verify` executa testes .NET (`AssetManagerApi` + `AssetManagerQuotesApi`), lint e testes Python (`ruff` + `pytest` na `AssetManagerAnalyticsApi`) e lint/testes/build do frontend (`oxlint` + `vitest` + `tsc`/`vite`) passando com **0 erros e 0 warnings**.
+- [x] **CA-01:** Dado um usuário autenticado, quando cria (`POST /api/ativos`) ou atualiza (`PUT /api/ativos/{id}`) um ativo com `quantidade = 12.5`, então o valor é persistido e retornado corretamente em `GET /api/ativos` e `GET /api/ativos/{id}`.
+- [x] **CA-02:** Dado um payload com `quantidade <= 0` (ex.: `0` ou `-5`), quando enviado a `POST /api/ativos` ou `PUT /api/ativos/{id}`, então a `AssetManagerApi` retorna `400 Bad Request` com `ProblemDetails`.
+- [x] **CA-03:** Dado uma lista de ativos válida enviada a `POST /api/analytics/portfolio`, quando processada pelo Pandas na `AssetManagerAnalyticsApi`, então retorna `200 OK` com `valorTotal`, `totalAtivos`, `posicoes` ordenadas, `alocacaoPorTipo`, `maiorPosicao`, `indiceHhi` e `nivel` matematicamente corretos.
+- [x] **CA-04:** Dado uma carteira vazia (`{"ativos": []}`), quando enviada a `POST /api/analytics/portfolio` (ou consultada via `GET /api/ativos/analytics`), então retorna `200 OK` com valores zerados, listas vazias e `concentracao.nivel = "N/A"`, sem erro de divisão por zero.
+- [x] **CA-05:** Dado que a `AssetManagerAnalyticsApi` está indisponível ou retorna erro/timeout, quando `GET /api/ativos/analytics` é chamado na `AssetManagerApi`, então retorna `503 Service Unavailable` com `ProblemDetails` e os demais endpoints permanecem operacionais.
+- [x] **CA-06:** Dado o endpoint `GET /health` da `AssetManagerAnalyticsApi`, quando consultado, então retorna `200 OK`.
+- [x] **CA-07:** Dado o `AssetManagerWeb`, o formulário permite informar/editar `Quantidade`, a tabela exibe `Quantidade` e `Valor Total` formatados, e o painel acima da tabela renderiza os cards de resumo e as barras de alocação por tipo (ou aviso de indisponibilidade caso a API retorne `503`).
+- [x] **CA-08:** `make verify` executa testes .NET (`AssetManagerApi` + `AssetManagerQuotesApi`), lint e testes Python (`ruff` + `pytest` na `AssetManagerAnalyticsApi`) e lint/testes/build do frontend (`oxlint` + `vitest` + `tsc`/`vite`) passando com **0 erros e 0 warnings**.
 
 ---
 
 ## 6. Impacto em Documentação e Infraestrutura
 
-- [ ] Atualizar `docs/SPEC.md` com `Quantidade` em RF-02, novo requisito RF-05 (Analytics da Carteira) e novas regras de validação/CI.
-- [ ] Atualizar `docs/ARCHITECTURE.md` (diagrama Mermaid, tabela de componentes e nova **ADR-06** justificando o microsserviço stateless em Python/FastAPI+Pandas e sua integração via proxy HTTP).
-- [ ] Atualizar `Makefile` (alvos `lint-analytics`, `test-analytics`, `check-analytics` e `verify`) e `.github/workflows/ci.yml` (novo job `analytics`).
-- [ ] Atualizar `docker-compose.yml`, `k8s/` (Deployment + Service ClusterIP da `analytics-api` e env `AnalyticsApi__BaseUrl` na `api`) e `AGENTS.md` (mapa do repositório e lista de alvos do harness).
+- [x] Atualizar `docs/SPEC.md` com `Quantidade` em RF-02, novo requisito RF-05 (Analytics da Carteira) e novas regras de validação/CI.
+- [x] Atualizar `docs/ARCHITECTURE.md` (diagrama Mermaid, tabela de componentes e nova **ADR-06** justificando o microsserviço stateless em Python/FastAPI+Pandas e sua integração via proxy HTTP).
+- [x] Atualizar `Makefile` (alvos `lint-analytics`, `test-analytics`, `check-analytics` e `verify`) e `.github/workflows/ci.yml` (novo job `analytics`).
+- [x] Atualizar `docker-compose.yml`, `k8s/` (Deployment + Service ClusterIP da `analytics-api` e env `AnalyticsApi__BaseUrl` na `api`) e `AGENTS.md` (mapa do repositório e lista de alvos do harness).
