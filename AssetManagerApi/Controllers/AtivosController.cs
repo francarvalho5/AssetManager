@@ -43,8 +43,47 @@ public class AtivosController : ControllerBase
         return Ok(ativo);
     }
 
+    [HttpGet("cotacao/{ticker}")]
+    public async Task<ActionResult<QuoteResponseDto>> ObterCotacao(
+        string ticker,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(ticker))
+        {
+            return Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "Ticker inválido",
+                detail: "O ticker informado não pode ser vazio.");
+        }
+
+        var tickerNormalizado = ticker.Trim().ToUpperInvariant();
+
+        try
+        {
+            var cotacao = await _quotesClient.ObterCotacaoAsync(tickerNormalizado, cancellationToken);
+            if (cotacao is null || cotacao.Price < 0.01m)
+            {
+                return Problem(
+                    statusCode: StatusCodes.Status404NotFound,
+                    title: "Cotação não encontrada",
+                    detail: $"Não foi possível encontrar uma cotação válida para o ticker '{tickerNormalizado}'.");
+            }
+
+            return Ok(cotacao);
+        }
+        catch (QuotesServiceUnavailableException)
+        {
+            return Problem(
+                statusCode: StatusCodes.Status503ServiceUnavailable,
+                title: "Serviço de cotações indisponível",
+                detail: "O serviço de cotações está indisponível no momento. Informe o preço manualmente ou tente novamente mais tarde.");
+        }
+    }
+
     [HttpPost]
-    public ActionResult<Ativo> Criar([FromBody] AtivoRequestDto novoAtivo)
+    public async Task<ActionResult<Ativo>> Criar(
+        [FromBody] CriarAtivoRequestDto novoAtivo,
+        CancellationToken cancellationToken)
     {
         var tickerNormalizado = novoAtivo.Ticker.Trim().ToUpperInvariant();
         if (_ativoService.TickerExiste(tickerNormalizado))
@@ -52,7 +91,46 @@ public class AtivosController : ControllerBase
             return Conflict(new { mensagem = $"Já existe um ativo cadastrado com o ticker '{tickerNormalizado}'." });
         }
 
-        var criado = _ativoService.Criar(novoAtivo);
+        decimal precoResolvido;
+        if (novoAtivo.PrecoAtual.HasValue)
+        {
+            precoResolvido = novoAtivo.PrecoAtual.Value;
+        }
+        else
+        {
+            QuoteResponseDto? cotacao;
+            try
+            {
+                cotacao = await _quotesClient.ObterCotacaoAsync(tickerNormalizado, cancellationToken);
+            }
+            catch (QuotesServiceUnavailableException)
+            {
+                return Problem(
+                    statusCode: StatusCodes.Status503ServiceUnavailable,
+                    title: "Serviço de cotações indisponível",
+                    detail: "O serviço de cotações está indisponível no momento. Informe o preço manualmente ou tente novamente mais tarde.");
+            }
+
+            if (cotacao is null || cotacao.Price < 0.01m)
+            {
+                return Problem(
+                    statusCode: StatusCodes.Status422UnprocessableEntity,
+                    title: "Cotação não encontrada",
+                    detail: $"Não foi possível obter a cotação automática para o ticker '{tickerNormalizado}'. Informe o preço manualmente.");
+            }
+
+            precoResolvido = cotacao.Price;
+        }
+
+        var criado = _ativoService.Criar(new AtivoRequestDto
+        {
+            Ticker = novoAtivo.Ticker,
+            Nome = novoAtivo.Nome,
+            Tipo = novoAtivo.Tipo,
+            PrecoAtual = precoResolvido,
+            Quantidade = novoAtivo.Quantidade
+        });
+
         return CreatedAtAction(nameof(ObterPorId), new { id = criado.Id }, criado);
     }
 

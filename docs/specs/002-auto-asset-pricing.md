@@ -1,6 +1,6 @@
 # Spec 002 — Precificação Automática no Cadastro de Ativos
 
-- **Status:** `Rascunho`
+- **Status:** `Implementada`
 - **Data:** 2026-12-24
 - **Serviços impactados:** `AssetManagerApi` | `AssetManagerWeb`
 
@@ -154,24 +154,24 @@ Esta especificação adota uma **abordagem híbrida** para simplificar o cadastr
 
 ## 5. Critérios de Aceite Verificáveis
 
-- [ ] **CA-01:** Dado um usuário autenticado, quando consulta `GET /api/ativos/cotacao/PETR4` e a `QuotesApi` retorna a cotação, então a `AssetManagerApi` retorna `200 OK` com `{ ticker, price, currency, source, updatedAtUtc }`.
-- [ ] **CA-02:** Dado um ticker não encontrado na `QuotesApi`, quando consulta `GET /api/ativos/cotacao/NAOEXISTE`, então retorna `404 Not Found` com `ProblemDetails`.
-- [ ] **CA-03:** Dado que a `QuotesApi` está indisponível ou sofre timeout, quando consulta `GET /api/ativos/cotacao/PETR4`, então retorna `503 Service Unavailable` com `ProblemDetails`.
-- [ ] **CA-04:** Dado um payload de `POST /api/ativos` **sem** `precoAtual` (ou `precoAtual: null`) para um ticker válido e não duplicado, quando enviado à `AssetManagerApi`, então o preço é obtido via `IQuotesClient`, o ativo é persistido e retorna `201 Created` com o `precoAtual` preenchido.
-- [ ] **CA-05:** Dado um payload de `POST /api/ativos` **com** `precoAtual` preenchido (`>= 0.01`), quando enviado à `AssetManagerApi`, então o ativo é criado com o valor informado sem chamar `IQuotesClient` (mesmo que a `QuotesApi` esteja indisponível).
-- [ ] **CA-06:** Dado um payload de `POST /api/ativos` com `precoAtual <= 0` (ex.: `0` ou `-10`), quando enviado à `AssetManagerApi`, então retorna `400 Bad Request` sem chamar `IQuotesClient`.
-- [ ] **CA-07:** Dado um payload de `POST /api/ativos` sem `precoAtual` para um ticker já cadastrado, quando enviado à `AssetManagerApi`, então retorna `409 Conflict` sem chamar `IQuotesClient`.
-- [ ] **CA-08:** Dado um payload de `POST /api/ativos` sem `precoAtual` cujo ticker não existe na `QuotesApi`, quando enviado à `AssetManagerApi`, então retorna `422 Unprocessable Entity` com `ProblemDetails` e nenhum registro é criado.
-- [ ] **CA-09:** Dado um payload de `POST /api/ativos` sem `precoAtual` quando a `QuotesApi` está indisponível, então retorna `503 Service Unavailable` com `ProblemDetails` e nenhum registro é criado.
-- [ ] **CA-10:** Dado `PUT /api/ativos/{id}`, o contrato permanece inalterado exigindo `precoAtual >= 0.01` sem consultar a `QuotesApi`.
-- [ ] **CA-11:** No `AssetManagerWeb`, o formulário de cadastro exibe o campo `Preço Atual` manual e opcional por padrão com o botão **"Buscar cotação"**, que ao ser clicado preenche o preço em caso de sucesso (`200`), exibe aviso amigável em `404`/`503` sem bloquear o cadastro manual, e não é exibido no modo de edição.
-- [ ] **CA-12:** No `AssetManagerWeb`, ao submeter o formulário de cadastro com o campo `Preço Atual` em branco (sem clicar em "Buscar cotação"), o payload enviado a `POST /api/ativos` omite `precoAtual` (ou envia `null`) para acionar a precificação automática no backend, exibindo feedback adequado em caso de `422` ou `503` sem limpar o formulário.
-- [ ] **CA-13:** `make verify` passa integralmente com **0 erros e 0 warnings**.
+- [x] **CA-01:** Dado um usuário autenticado, quando consulta `GET /api/ativos/cotacao/PETR4` e a `QuotesApi` retorna a cotação, então a `AssetManagerApi` retorna `200 OK` com `{ ticker, price, currency, source, updatedAtUtc }`.
+- [x] **CA-02:** Dado um ticker não encontrado na `QuotesApi`, quando consulta `GET /api/ativos/cotacao/NAOEXISTE`, então retorna `404 Not Found` com `ProblemDetails`.
+- [x] **CA-03:** Dado que a `QuotesApi` está indisponível ou sofre timeout, quando consulta `GET /api/ativos/cotacao/PETR4`, então retorna `503 Service Unavailable` com `ProblemDetails`.
+- [x] **CA-04:** Dado um payload de `POST /api/ativos` **sem** `precoAtual` (ou `precoAtual: null`) para um ticker válido e não duplicado, quando enviado à `AssetManagerApi`, então o preço é obtido via `IQuotesClient`, o ativo é persistido e retorna `201 Created` com o `precoAtual` preenchido.
+- [x] **CA-05:** Dado um payload de `POST /api/ativos` **com** `precoAtual` preenchido (`>= 0.01`), quando enviado à `AssetManagerApi`, então o ativo é criado com o valor informado sem chamar `IQuotesClient` (mesmo que a `QuotesApi` esteja indisponível).
+- [x] **CA-06:** Dado um payload de `POST /api/ativos` com `precoAtual <= 0` (ex.: `0` ou `-10`), quando enviado à `AssetManagerApi`, então retorna `400 Bad Request` sem chamar `IQuotesClient`.
+- [x] **CA-07:** Dado um payload de `POST /api/ativos` sem `precoAtual` para um ticker já cadastrado, quando enviado à `AssetManagerApi`, então retorna `409 Conflict` sem chamar `IQuotesClient`.
+- [x] **CA-08:** Dado um payload de `POST /api/ativos` sem `precoAtual` cujo ticker não existe na `QuotesApi`, quando enviado à `AssetManagerApi`, então retorna `422 Unprocessable Entity` com `ProblemDetails` e nenhum registro é criado.
+- [x] **CA-09:** Dado um payload de `POST /api/ativos` sem `precoAtual` quando a `QuotesApi` está indisponível, então retorna `503 Service Unavailable` com `ProblemDetails` e nenhum registro é criado.
+- [x] **CA-10:** Dado `PUT /api/ativos/{id}`, o contrato permanece inalterado exigindo `precoAtual >= 0.01` sem consultar a `QuotesApi`.
+- [x] **CA-11:** No `AssetManagerWeb`, o formulário de cadastro exibe o campo `Preço Atual` manual e opcional por padrão com o botão **"Buscar cotação"**, que ao ser clicado preenche o preço em caso de sucesso (`200`), exibe aviso amigável em `404`/`503` sem bloquear o cadastro manual, e não é exibido no modo de edição.
+- [x] **CA-12:** No `AssetManagerWeb`, ao submeter o formulário de cadastro com o campo `Preço Atual` em branco (sem clicar em "Buscar cotação"), o payload enviado a `POST /api/ativos` omite `precoAtual` (ou envia `null`) para acionar a precificação automática no backend, exibindo feedback adequado em caso de `422` ou `503` sem limpar o formulário.
+- [x] **CA-13:** `make verify` passa integralmente com **0 erros e 0 warnings**.
 
 ---
 
 ## 6. Impacto em Documentação e Infraestrutura
 
-- [ ] Atualizar `docs/SPEC.md` (RF-02, RF-03, RF-04 e tabela de regras de negócio/validações) ao concluir a implementação.
-- [ ] Avaliar se vale adicionar nota complementar na ADR-03 em `docs/ARCHITECTURE.md` mencionando o uso do `QuotesHttpClient` também no fluxo de cadastro/consulta sob demanda.
-- [ ] Sem impacto em `docker-compose.yml`, `k8s/`, `.env.example` ou `Makefile` (a integração `AssetManagerApi` → `AssetManagerQuotesApi` já está configurada).
+- [x] Atualizar `docs/SPEC.md` (RF-02, RF-03, RF-04 e tabela de regras de negócio/validações) ao concluir a implementação.
+- [x] Avaliar se vale adicionar nota complementar na ADR-03 em `docs/ARCHITECTURE.md` mencionando o uso do `QuotesHttpClient` também no fluxo de cadastro/consulta sob demanda.
+- [x] Sem impacto em `docker-compose.yml`, `k8s/`, `.env.example` ou `Makefile` (a integração `AssetManagerApi` → `AssetManagerQuotesApi` já está configurada).

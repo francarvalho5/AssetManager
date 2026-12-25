@@ -6,13 +6,20 @@ import {
   ApiError,
   atualizarAtivo,
   atualizarCotacoes,
+  buscarCotacao,
   criarAtivo,
   listarAtivos,
   login,
   obterAnalytics,
   removerAtivo,
 } from './services/api';
-import type { Ativo, AtivoRequest, PortfolioAnalytics } from './types/ativo';
+import type {
+  Ativo,
+  AtivoRequest,
+  CriarAtivoRequest,
+  PortfolioAnalytics,
+  QuoteResponse,
+} from './types/ativo';
 
 const TOKEN_STORAGE_KEY = 'assetmanager_jwt_token';
 const THEME_STORAGE_KEY = 'assetmanager_theme';
@@ -241,7 +248,21 @@ export function App() {
     }
   }
 
-  async function handleSalvarAtivo(payload: AtivoRequest): Promise<boolean> {
+  async function handleBuscarCotacao(ticker: string): Promise<QuoteResponse | null> {
+    if (!token) return null;
+
+    try {
+      return await buscarCotacao(token, ticker);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        encerrarSessaoPorExpiracao();
+        return null;
+      }
+      throw err;
+    }
+  }
+
+  async function handleSalvarAtivo(payload: CriarAtivoRequest): Promise<boolean> {
     if (!token) return false;
 
     setFormSubmitting(true);
@@ -251,11 +272,18 @@ export function App() {
 
     try {
       if (ativoEmEdicao) {
-        await atualizarAtivo(token, ativoEmEdicao.id, payload);
+        const editPayload: AtivoRequest = {
+          ticker: payload.ticker,
+          nome: payload.nome,
+          tipo: payload.tipo,
+          precoAtual: payload.precoAtual ?? 0,
+          quantidade: payload.quantidade,
+        };
+        await atualizarAtivo(token, ativoEmEdicao.id, editPayload);
 
         setAtivos((listaAtual) => {
           const atualizada = listaAtual.map((item) =>
-            item.id === ativoEmEdicao.id ? { ...item, ...payload } : item
+            item.id === ativoEmEdicao.id ? { ...item, ...editPayload } : item
           );
           if (tipoFiltro.trim() !== '') {
             return atualizada.filter(
@@ -266,7 +294,7 @@ export function App() {
         });
 
         setAtivoEmEdicao(null);
-        setFeedbackMessage(`Ativo ${payload.ticker} atualizado com sucesso.`);
+        setFeedbackMessage(`Ativo ${editPayload.ticker} atualizado com sucesso.`);
       } else {
         const criado = await criarAtivo(token, payload);
 
@@ -492,6 +520,7 @@ export function App() {
             fieldErrors={formFieldErrors}
             onSubmit={handleSalvarAtivo}
             onCancelEdit={handleCancelarEdicao}
+            onBuscarCotacao={handleBuscarCotacao}
           />
 
           <AnalyticsPanel

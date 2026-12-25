@@ -15,6 +15,22 @@ export interface AtivoRequest {
   quantidade: number;
 }
 
+export interface CriarAtivoRequest {
+  ticker: string;
+  nome: string;
+  tipo: string;
+  precoAtual?: number | null;
+  quantidade: number;
+}
+
+export interface QuoteResponse {
+  ticker: string;
+  price: number;
+  currency: string;
+  source: string;
+  updatedAtUtc: string;
+}
+
 export interface LoginRequest {
   username: string;
   password: string;

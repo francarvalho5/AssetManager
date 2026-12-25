@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, atualizarCotacoes, criarAtivo, listarAtivos, obterAnalytics } from './api';
+import {
+  ApiError,
+  atualizarCotacoes,
+  buscarCotacao,
+  criarAtivo,
+  listarAtivos,
+  obterAnalytics,
+} from './api';
 
 describe('services/api', () => {
   afterEach(() => {
@@ -174,6 +181,93 @@ describe('services/api', () => {
     await expect(obterAnalytics('jwt-token-123')).rejects.toMatchObject({
       status: 503,
       message: 'O serviço de analytics está indisponível no momento.',
+    });
+  });
+
+  it('busca cotação por ticker normalizado via GET autenticado', async () => {
+    const cotacaoEsperada = {
+      ticker: 'PETR4',
+      price: 38.5,
+      currency: 'BRL',
+      source: 'YahooFinance',
+      updatedAtUtc: '2026-12-24T21:50:00Z',
+    };
+
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify(cotacaoEsperada), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+
+    const resultado = await buscarCotacao('jwt-token-123', '  petr4 ');
+
+    expect(resultado).toEqual(cotacaoEsperada);
+    const [calledUrl, options] = fetchMock.mock.calls[0];
+    expect(String(calledUrl)).toMatch(/\/api\/ativos\/cotacao\/PETR4$/);
+    expect(options?.headers).toEqual({
+      Authorization: 'Bearer jwt-token-123',
+    });
+  });
+
+  it('extrai detail de ProblemDetails quando buscarCotacao retorna 404', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          title: 'Cotação não encontrada',
+          status: 404,
+          detail: "Não foi possível encontrar uma cotação válida para o ticker 'NAOEXISTE'.",
+        }),
+        {
+          status: 404,
+          headers: { 'Content-Type': 'application/problem+json' },
+        }
+      )
+    );
+
+    await expect(buscarCotacao('jwt-token-123', 'NAOEXISTE')).rejects.toMatchObject({
+      status: 404,
+      message: "Não foi possível encontrar uma cotação válida para o ticker 'NAOEXISTE'.",
+    });
+  });
+
+  it('envia precoAtual null no criarAtivo e extrai detail de ProblemDetails em 422', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          title: 'Cotação não encontrada',
+          status: 422,
+          detail:
+            "Não foi possível obter a cotação automática para o ticker 'INVALIDO99'. Informe o preço manualmente.",
+        }),
+        {
+          status: 422,
+          headers: { 'Content-Type': 'application/problem+json' },
+        }
+      )
+    );
+
+    await expect(
+      criarAtivo('jwt-token-123', {
+        ticker: 'INVALIDO99',
+        nome: 'Ativo Inexistente',
+        tipo: 'Acao',
+        precoAtual: null,
+        quantidade: 10,
+      })
+    ).rejects.toMatchObject({
+      status: 422,
+      message:
+        "Não foi possível obter a cotação automática para o ticker 'INVALIDO99'. Informe o preço manualmente.",
+    });
+
+    const [, options] = fetchMock.mock.calls[0];
+    expect(JSON.parse(String(options?.body))).toEqual({
+      ticker: 'INVALIDO99',
+      nome: 'Ativo Inexistente',
+      tipo: 'Acao',
+      precoAtual: null,
+      quantidade: 10,
     });
   });
 });

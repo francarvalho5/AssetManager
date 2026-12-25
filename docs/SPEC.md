@@ -15,18 +15,19 @@ Este documento consolida os requisitos funcionais, regras de negócio, contratos
 ### RF-02 — Gestão de Ativos (CRUD)
 - **Listar (`GET /api/ativos`):** retorna todos os ativos (incluindo `quantidade`) ordenados por `Id`, com suporte a filtro opcional por tipo (`?tipo=Acao`).
 - **Consultar por ID (`GET /api/ativos/{id}`):** retorna `200 OK` com o ativo (incluindo `quantidade`) ou `404 Not Found`.
-- **Cadastrar (`POST /api/ativos`):** cria um novo ativo com `ticker`, `nome`, `tipo`, `precoAtual` e `quantidade`, retornando `201 Created` com header `Location`.
-- **Atualizar (`PUT /api/ativos/{id}`):** atualiza dados, preço e quantidade de um ativo existente retornando `204 No Content` (ou `404 Not Found`).
+- **Cadastrar (`POST /api/ativos`):** cria um novo ativo com `ticker`, `nome`, `tipo`, `quantidade` e `precoAtual` opcional (`decimal?`), retornando `201 Created` com header `Location`. Quando `precoAtual` é omitido (`null`), consulta automaticamente a `AssetManagerQuotesApi` após validar os campos e a unicidade do `ticker` (`409 Conflict`), retornando `422 Unprocessable Entity` se a cotação não for encontrada/válida ou `503 Service Unavailable` se o serviço de cotações estiver indisponível (`ProblemDetails`).
+- **Atualizar (`PUT /api/ativos/{id}`):** atualiza dados, preço (obrigatório) e quantidade de um ativo existente retornando `204 No Content` (ou `404 Not Found`).
 - **Remover (`DELETE /api/ativos/{id}`):** remove o ativo retornando `204 No Content` (ou `404 Not Found`).
 
-### RF-03 — Sincronização de Cotações Reais
+### RF-03 — Consulta e Sincronização de Cotações Reais
+- `GET /api/ativos/cotacao/{ticker}` (autenticado via JWT) consulta a cotação atual de um ticker na `AssetManagerQuotesApi` via `IQuotesClient`, retornando `200 OK` com `{ ticker, price, currency, source, updatedAtUtc }`, `400 Bad Request` para ticker vazio/espaços, `404 Not Found` quando não encontrado ou com preço `< 0.01`, e `503 Service Unavailable` em caso de indisponibilidade (`ProblemDetails`).
 - `POST /api/ativos/atualizar-cotacoes` consulta a `AssetManagerQuotesApi` (`GET /api/quotes/{ticker}`) para cada ativo cadastrado e atualiza `PrecoAtual` no SQL Server preservando `Quantidade`.
 - Retorna `200 OK` com o resumo `{ totalAtivos, atualizados, naoEncontrados }`.
 - Em caso de indisponibilidade do serviço de cotações, retorna `503 Service Unavailable` preservando os preços existentes.
 
 ### RF-04 — Interface Web (`AssetManagerWeb`)
 - Login JWT com persistência local e redirecionamento automático ao receber `401 Unauthorized`.
-- Listagem formatada em BRL (`Intl.NumberFormat`) exibindo `Quantidade` e `Valor Total`, filtro por tipo, formulário controlado de cadastro/edição com `Quantidade`, exclusão com confirmação, botão de sincronização de cotações, painel analítico (patrimônio, total de ativos, maior posição, HHI e barras de alocação por tipo) e alternância entre tema claro e escuro.
+- Listagem formatada em BRL (`Intl.NumberFormat`) exibindo `Quantidade` e `Valor Total`, filtro por tipo, formulário controlado de cadastro/edição com `Quantidade` (no cadastro, `Preço Atual` é opcional com botão **"Buscar cotação"** para pré-visualização/preenchimento sob demanda ou envio em branco para precificação automática no backend; na edição, permanece manual e obrigatório), exclusão com confirmação, botão de sincronização de cotações, painel analítico (patrimônio, total de ativos, maior posição, HHI e barras de alocação por tipo) e alternância entre tema claro e escuro.
 
 ### RF-05 — Analytics da Carteira (`AssetManagerAnalyticsApi`)
 - `GET /api/ativos/analytics` (autenticado via JWT) lê os ativos no SQL Server e envia o payload para a `AssetManagerAnalyticsApi` (`POST /api/analytics/portfolio`), que processa as métricas com **Pandas**.
@@ -41,7 +42,7 @@ Este documento consolida os requisitos funcionais, regras de negócio, contratos
 | Regra | Comportamento Esperado | Status HTTP |
 | :--- | :--- | :---: |
 | **Campos obrigatórios** | `Ticker`, `Nome` e `Tipo` não podem ser vazios | `400 Bad Request` |
-| **Preço positivo** | `PrecoAtual` deve ser maior ou igual a `0.01` | `400 Bad Request` |
+| **Preço positivo / precificação automática** | Em `PUT /api/ativos/{id}`, `PrecoAtual` é obrigatório (`>= 0.01`). Em `POST /api/ativos`, `PrecoAtual` é opcional: quando informado, deve ser `>= 0.01` (`400`) e não consulta a `QuotesApi`; quando omitido (`null`), obtém a cotação automaticamente (`422` se inexistente/inválida, `503` se indisponível) | `400` / `422` / `503` |
 | **Quantidade positiva** | `Quantidade` é obrigatória em `POST`/`PUT` e deve ser maior ou igual a `0.0001` (até 4 casas decimais; registros legados recebem default `1` via migration) | `400 Bad Request` / `422` |
 | **Normalização de entrada** | `Ticker` é salvo em maiúsculas e sem espaços nas bordas (`Trim().ToUpperInvariant()`); `Nome` e `Tipo` aplicam `Trim()` | — |
 | **Unicidade de Ticker** | Não é permitido cadastrar ou alterar um ativo para um `Ticker` já utilizado por outro registro (comparação *case-insensitive*) | `409 Conflict` |

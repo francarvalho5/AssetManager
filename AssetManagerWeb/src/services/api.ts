@@ -1,9 +1,11 @@
 import type {
   Ativo,
   AtivoRequest,
+  CriarAtivoRequest,
   LoginRequest,
   LoginResponse,
   PortfolioAnalytics,
+  QuoteResponse,
   SincronizacaoCotacoesResult,
 } from '../types/ativo';
 
@@ -89,7 +91,7 @@ export async function listarAtivos(token: string, tipo?: string): Promise<Ativo[
   return response.json() as Promise<Ativo[]>;
 }
 
-export async function criarAtivo(token: string, payload: AtivoRequest): Promise<Ativo> {
+export async function criarAtivo(token: string, payload: CriarAtivoRequest): Promise<Ativo> {
   const response = await fetch(`${API_BASE_URL}/api/ativos`, {
     method: 'POST',
     headers: {
@@ -136,6 +138,24 @@ export async function removerAtivo(token: string, id: number): Promise<void> {
   if (!response.ok) {
     throw await parseApiError(response);
   }
+}
+
+export async function buscarCotacao(token: string, ticker: string): Promise<QuoteResponse> {
+  const normalized = ticker.trim().toUpperCase();
+  const response = await fetch(
+    `${API_BASE_URL}/api/ativos/cotacao/${encodeURIComponent(normalized)}`,
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    }
+  );
+
+  if (!response.ok) {
+    throw await parseApiError(response);
+  }
+
+  return response.json() as Promise<QuoteResponse>;
 }
 
 export async function atualizarCotacoes(token: string): Promise<SincronizacaoCotacoesResult> {

@@ -118,6 +118,34 @@
   color: var(--danger-text);
 }
 
+.price-input-row {
+  display: flex;
+  gap: 0.45rem;
+  align-items: stretch;
+}
+
+.price-input-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.btn-quote {
+  white-space: nowrap;
+}
+
+.quote-feedback {
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.quote-feedback-success {
+  color: var(--status-success-text);
+}
+
+.quote-feedback-warning {
+  color: var(--status-warning-text);
+}
+
 .form-actions {
   margin-top: 1.1rem;
   display: flex;

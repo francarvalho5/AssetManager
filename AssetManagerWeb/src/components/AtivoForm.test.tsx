@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../services/api';
+import type { QuoteResponse } from '../types/ativo';
 import { AtivoForm } from './AtivoForm';
 
 describe('components/AtivoForm', () => {
@@ -100,5 +102,155 @@ describe('components/AtivoForm', () => {
     expect(
       screen.getByText('A quantidade deve ser maior ou igual a 0,0001.')
     ).toBeInTheDocument();
+  });
+
+  it('busca cotação com estado de loading, preenche preço e limpa status ao alterar ticker', async () => {
+    let resolveQuote!: (quote: QuoteResponse) => void;
+    const onBuscarCotacao = vi.fn(
+      () =>
+        new Promise<QuoteResponse>((resolve) => {
+          resolveQuote = resolve;
+        })
+    );
+
+    render(
+      <AtivoForm
+        ativoEmEdicao={null}
+        submitting={false}
+        error={null}
+        onSubmit={vi.fn().mockResolvedValue(true)}
+        onCancelEdit={vi.fn()}
+        onBuscarCotacao={onBuscarCotacao}
+      />
+    );
+
+    const buscarButton = screen.getByRole('button', { name: 'Buscar cotação' });
+    expect(buscarButton).toBeDisabled();
+
+    const tickerInput = screen.getByLabelText('Ticker');
+    fireEvent.change(tickerInput, { target: { value: 'petr4' } });
+    expect(buscarButton).toBeEnabled();
+
+    fireEvent.click(buscarButton);
+
+    expect(onBuscarCotacao).toHaveBeenCalledWith('PETR4');
+    expect(screen.getByRole('button', { name: 'Buscando...' })).toBeDisabled();
+
+    resolveQuote({
+      ticker: 'PETR4',
+      price: 38.5,
+      currency: 'BRL',
+      source: 'YahooFinance',
+      updatedAtUtc: '2026-12-24T21:50:00Z',
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Preço Atual (R$)')).toHaveValue(38.5);
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('Cotação obtida para PETR4: R$ 38,50.');
+
+    fireEvent.change(tickerInput, { target: { value: 'VALE3' } });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('exibe aviso inline em 404 ou 503 ao buscar cotação sem limpar o formulário', async () => {
+    const onBuscarCotacao = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError(404, 'Cotação não encontrada.'))
+      .mockRejectedValueOnce(
+        new ApiError(503, 'O serviço de cotações está indisponível no momento.')
+      );
+
+    render(
+      <AtivoForm
+        ativoEmEdicao={null}
+        submitting={false}
+        error={null}
+        onSubmit={vi.fn().mockResolvedValue(true)}
+        onCancelEdit={vi.fn()}
+        onBuscarCotacao={onBuscarCotacao}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText('Ticker'), { target: { value: 'INVALIDO99' } });
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Ativo Teste' } });
+    fireEvent.change(screen.getByLabelText('Quantidade'), { target: { value: '10' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar cotação' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(
+        "Cotação não encontrada para 'INVALIDO99'. Informe o preço manualmente."
+      );
+    });
+    expect(screen.getByLabelText('Nome')).toHaveValue('Ativo Teste');
+    expect(screen.getByLabelText('Quantidade')).toHaveValue(10);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar cotação' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'O serviço de cotações está indisponível no momento.'
+      );
+    });
+    expect(screen.getByLabelText('Nome')).toHaveValue('Ativo Teste');
+  });
+
+  it('envia precoAtual null quando campo preço fica em branco no cadastro e mantém campos se falhar', async () => {
+    const onSubmit = vi.fn().mockResolvedValue(false);
+
+    render(
+      <AtivoForm
+        ativoEmEdicao={null}
+        submitting={false}
+        error="Não foi possível obter a cotação automática."
+        onSubmit={onSubmit}
+        onCancelEdit={vi.fn()}
+        onBuscarCotacao={vi.fn()}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText('Ticker'), { target: { value: 'petr4' } });
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Petrobras PN' } });
+    fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: 'Acao' } });
+    fireEvent.change(screen.getByLabelText('Quantidade'), { target: { value: '100' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cadastrar ativo' }));
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith({
+        ticker: 'PETR4',
+        nome: 'Petrobras PN',
+        tipo: 'Acao',
+        precoAtual: null,
+        quantidade: 100,
+      });
+    });
+
+    expect(screen.getByLabelText('Ticker')).toHaveValue('PETR4');
+    expect(screen.getByLabelText('Nome')).toHaveValue('Petrobras PN');
+    expect(screen.getByLabelText('Quantidade')).toHaveValue(100);
+  });
+
+  it('oculta botão Buscar cotação no modo edição', () => {
+    render(
+      <AtivoForm
+        ativoEmEdicao={{
+          id: 7,
+          ticker: 'HGLG11',
+          nome: 'CSHG Logística',
+          tipo: 'FII',
+          precoAtual: 160.25,
+          quantidade: 15,
+        }}
+        submitting={false}
+        error={null}
+        onSubmit={vi.fn().mockResolvedValue(true)}
+        onCancelEdit={vi.fn()}
+        onBuscarCotacao={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByRole('button', { name: 'Buscar cotação' })).not.toBeInTheDocument();
   });
 });

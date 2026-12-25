@@ -374,4 +374,275 @@ public class ApiIntegrationTests
         var ativosResponse = await client.GetAsync("/api/ativos");
         Assert.Equal(HttpStatusCode.OK, ativosResponse.StatusCode);
     }
+
+    [Fact]
+    public async Task ObterCotacao_QuandoEncontrada_DeveRetornar200ComCotacao()
+    {
+        using var factory = new AssetManagerApiFactory();
+        factory.QuotesClient.SetPrice("PETR4", 38.50m);
+        using var client = await CriarClienteAutenticadoAsync(factory);
+
+        var response = await client.GetAsync("/api/ativos/cotacao/%20petr4%20");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var cotacao = await response.Content.ReadFromJsonAsync<QuoteResponseDto>();
+        Assert.NotNull(cotacao);
+        Assert.Equal("PETR4", cotacao.Ticker);
+        Assert.Equal(38.50m, cotacao.Price);
+        Assert.Equal("BRL", cotacao.Currency);
+        Assert.Equal("FakeQuotesClient", cotacao.Source);
+        Assert.Equal(1, factory.QuotesClient.CallCount);
+    }
+
+    [Fact]
+    public async Task ObterCotacao_QuandoTickerApenasEspacos_DeveRetornar400ComProblemDetails()
+    {
+        using var factory = new AssetManagerApiFactory();
+        using var client = await CriarClienteAutenticadoAsync(factory);
+
+        var response = await client.GetAsync("/api/ativos/cotacao/%20%20");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(0, factory.QuotesClient.CallCount);
+    }
+
+    [Fact]
+    public async Task ObterCotacao_QuandoNaoEncontrada_DeveRetornar404ComProblemDetails()
+    {
+        using var factory = new AssetManagerApiFactory();
+        using var client = await CriarClienteAutenticadoAsync(factory);
+
+        var response = await client.GetAsync("/api/ativos/cotacao/NAOEXISTE");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public async Task ObterCotacao_QuandoQuotesRetornaPrecoInvalido_DeveRetornar404ComProblemDetails()
+    {
+        using var factory = new AssetManagerApiFactory();
+        factory.QuotesClient.SetPrice("ZERO1", 0m);
+        using var client = await CriarClienteAutenticadoAsync(factory);
+
+        var response = await client.GetAsync("/api/ativos/cotacao/ZERO1");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public async Task ObterCotacao_QuandoQuotesIndisponivel_DeveRetornar503ComProblemDetails()
+    {
+        using var factory = new AssetManagerApiFactory();
+        factory.QuotesClient.SimulateUnavailable = true;
+        using var client = await CriarClienteAutenticadoAsync(factory);
+
+        var response = await client.GetAsync("/api/ativos/cotacao/PETR4");
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public async Task CriarAtivo_SemPrecoAtual_DeveObterCotacaoAutomaticamenteERetornar201()
+    {
+        using var factory = new AssetManagerApiFactory();
+        factory.QuotesClient.SetPrice("PETR4", 38.50m);
+        using var client = await CriarClienteAutenticadoAsync(factory);
+
+        var response = await client.PostAsJsonAsync("/api/ativos", new CriarAtivoRequestDto
+        {
+            Ticker = " petr4 ",
+            Nome = "Petrobras PN",
+            Tipo = "Acao",
+            PrecoAtual = null,
+            Quantidade = 100m
+        });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var criado = await response.Content.ReadFromJsonAsync<Ativo>();
+        Assert.NotNull(criado);
+        Assert.Equal("PETR4", criado.Ticker);
+        Assert.Equal(38.50m, criado.PrecoAtual);
+        Assert.Equal(100m, criado.Quantidade);
+        Assert.Equal(1, factory.QuotesClient.CallCount);
+    }
+
+    [Fact]
+    public async Task CriarAtivo_ComPrecoManual_NaoDeveChamarQuotesClientMesmoSeIndisponivel()
+    {
+        using var factory = new AssetManagerApiFactory();
+        factory.QuotesClient.SimulateUnavailable = true;
+        using var client = await CriarClienteAutenticadoAsync(factory);
+
+        var response = await client.PostAsJsonAsync("/api/ativos", new CriarAtivoRequestDto
+        {
+            Ticker = "CDB-INTER",
+            Nome = "CDB Liquidez Diária",
+            Tipo = "RendaFixa",
+            PrecoAtual = 1000.00m,
+            Quantidade = 1m
+        });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var criado = await response.Content.ReadFromJsonAsync<Ativo>();
+        Assert.NotNull(criado);
+        Assert.Equal(1000.00m, criado.PrecoAtual);
+        Assert.Equal(0, factory.QuotesClient.CallCount);
+    }
+
+    [Fact]
+    public async Task CriarAtivo_ComPrecoManualZeroOuNegativo_DeveRetornar400SemChamarQuotesClient()
+    {
+        using var factory = new AssetManagerApiFactory();
+        factory.QuotesClient.SetPrice("PETR4", 38.50m);
+        using var client = await CriarClienteAutenticadoAsync(factory);
+
+        var response = await client.PostAsJsonAsync("/api/ativos", new CriarAtivoRequestDto
+        {
+            Ticker = "PETR4",
+            Nome = "Petrobras PN",
+            Tipo = "Acao",
+            PrecoAtual = -10m,
+            Quantidade = 10m
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(0, factory.QuotesClient.CallCount);
+    }
+
+    [Fact]
+    public async Task CriarAtivo_SemPrecoAtualETickerDuplicado_DeveRetornar409SemChamarQuotesClient()
+    {
+        using var factory = new AssetManagerApiFactory();
+        factory.QuotesClient.SetPrice("VALE3", 62.10m);
+        using var client = await CriarClienteAutenticadoAsync(factory);
+
+        var first = await client.PostAsJsonAsync("/api/ativos", new CriarAtivoRequestDto
+        {
+            Ticker = "VALE3",
+            Nome = "Vale ON",
+            Tipo = "Acao",
+            PrecoAtual = 60.00m,
+            Quantidade = 10m
+        });
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+
+        var duplicate = await client.PostAsJsonAsync("/api/ativos", new CriarAtivoRequestDto
+        {
+            Ticker = " vale3 ",
+            Nome = "Vale Duplicada",
+            Tipo = "Acao",
+            PrecoAtual = null,
+            Quantidade = 5m
+        });
+
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        Assert.Equal(0, factory.QuotesClient.CallCount);
+    }
+
+    [Fact]
+    public async Task CriarAtivo_SemPrecoAtualETickerNaoEncontradoNaQuotesApi_DeveRetornar422ENaoPersistir()
+    {
+        using var factory = new AssetManagerApiFactory();
+        using var client = await CriarClienteAutenticadoAsync(factory);
+
+        var response = await client.PostAsJsonAsync("/api/ativos", new CriarAtivoRequestDto
+        {
+            Ticker = "INVALIDO99",
+            Nome = "Ativo Inexistente",
+            Tipo = "Acao",
+            PrecoAtual = null,
+            Quantidade = 10m
+        });
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+
+        var lista = await client.GetFromJsonAsync<List<Ativo>>("/api/ativos");
+        Assert.NotNull(lista);
+        Assert.Empty(lista);
+    }
+
+    [Fact]
+    public async Task CriarAtivo_SemPrecoAtualEQuotesRetornaPrecoZero_DeveRetornar422ENaoPersistir()
+    {
+        using var factory = new AssetManagerApiFactory();
+        factory.QuotesClient.SetPrice("ZERO1", 0m);
+        using var client = await CriarClienteAutenticadoAsync(factory);
+
+        var response = await client.PostAsJsonAsync("/api/ativos", new CriarAtivoRequestDto
+        {
+            Ticker = "ZERO1",
+            Nome = "Ativo Zero",
+            Tipo = "Acao",
+            PrecoAtual = null,
+            Quantidade = 10m
+        });
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+
+        var lista = await client.GetFromJsonAsync<List<Ativo>>("/api/ativos");
+        Assert.NotNull(lista);
+        Assert.Empty(lista);
+    }
+
+    [Fact]
+    public async Task CriarAtivo_SemPrecoAtualEQuotesIndisponivel_DeveRetornar503ENaoPersistir()
+    {
+        using var factory = new AssetManagerApiFactory();
+        factory.QuotesClient.SimulateUnavailable = true;
+        using var client = await CriarClienteAutenticadoAsync(factory);
+
+        var response = await client.PostAsJsonAsync("/api/ativos", new CriarAtivoRequestDto
+        {
+            Ticker = "PETR4",
+            Nome = "Petrobras PN",
+            Tipo = "Acao",
+            PrecoAtual = null,
+            Quantidade = 10m
+        });
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+
+        var lista = await client.GetFromJsonAsync<List<Ativo>>("/api/ativos");
+        Assert.NotNull(lista);
+        Assert.Empty(lista);
+    }
+
+    [Fact]
+    public async Task AtualizarAtivo_ComPrecoZero_DeveRetornar400SemChamarQuotesClient()
+    {
+        using var factory = new AssetManagerApiFactory();
+        factory.QuotesClient.SetPrice("PETR4", 38.50m);
+        using var client = await CriarClienteAutenticadoAsync(factory);
+
+        var createResponse = await client.PostAsJsonAsync("/api/ativos", new CriarAtivoRequestDto
+        {
+            Ticker = "PETR4",
+            Nome = "Petrobras PN",
+            Tipo = "Acao",
+            PrecoAtual = 38.50m,
+            Quantidade = 10m
+        });
+        var criado = await createResponse.Content.ReadFromJsonAsync<Ativo>();
+        Assert.NotNull(criado);
+
+        var updateResponse = await client.PutAsJsonAsync($"/api/ativos/{criado.Id}", new AtivoRequestDto
+        {
+            Ticker = "PETR4",
+            Nome = "Petrobras PN",
+            Tipo = "Acao",
+            PrecoAtual = 0m,
+            Quantidade = 10m
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, updateResponse.StatusCode);
+        Assert.Equal(0, factory.QuotesClient.CallCount);
+    }
 }
