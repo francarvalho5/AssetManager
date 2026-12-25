@@ -17,6 +17,7 @@ public sealed class FakeQuotesClient : IQuotesClient
     private readonly Dictionary<string, decimal> _prices = new(StringComparer.OrdinalIgnoreCase);
 
     public bool SimulateUnavailable { get; set; }
+    public int CallCount { get; private set; }
 
     public void SetPrice(string ticker, decimal price)
     {
@@ -25,6 +26,8 @@ public sealed class FakeQuotesClient : IQuotesClient
 
     public Task<QuoteResponseDto?> ObterCotacaoAsync(string ticker, CancellationToken cancellationToken = default)
     {
+        CallCount++;
+
         if (SimulateUnavailable)
         {
             throw new QuotesServiceUnavailableException("Serviço de cotações indisponível (teste).");

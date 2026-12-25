@@ -1,13 +1,20 @@
 import { useState, type FormEvent } from 'react';
-import type { Ativo, AtivoRequest } from '../types/ativo';
+import { ApiError } from '../services/api';
+import type { Ativo, CriarAtivoRequest, QuoteResponse } from '../types/ativo';
 
 interface AtivoFormProps {
   ativoEmEdicao: Ativo | null;
   submitting: boolean;
   error: string | null;
   fieldErrors?: Record<string, string[]>;
-  onSubmit: (payload: AtivoRequest) => Promise<boolean>;
+  onSubmit: (payload: CriarAtivoRequest) => Promise<boolean>;
   onCancelEdit: () => void;
+  onBuscarCotacao?: (ticker: string) => Promise<QuoteResponse | null>;
+}
+
+interface QuoteFeedback {
+  type: 'success' | 'warning';
+  message: string;
 }
 
 function getFieldError(fieldErrors: Record<string, string[]> | undefined, key: string): string | null {
@@ -27,6 +34,7 @@ export function AtivoForm({
   fieldErrors,
   onSubmit,
   onCancelEdit,
+  onBuscarCotacao,
 }: AtivoFormProps) {
   const [ticker, setTicker] = useState(ativoEmEdicao?.ticker ?? '');
   const [nome, setNome] = useState(ativoEmEdicao?.nome ?? '');
@@ -37,19 +45,70 @@ export function AtivoForm({
   const [quantidade, setQuantidade] = useState(
     ativoEmEdicao ? String(ativoEmEdicao.quantidade) : ''
   );
+  const [fetchingQuote, setFetchingQuote] = useState(false);
+  const [quoteFeedback, setQuoteFeedback] = useState<QuoteFeedback | null>(null);
 
   const isEditing = ativoEmEdicao !== null;
+
+  async function handleBuscarCotacaoClick() {
+    if (!onBuscarCotacao || isEditing) return;
+
+    const tickerNormalizado = ticker.trim().toUpperCase();
+    if (!tickerNormalizado) return;
+
+    setFetchingQuote(true);
+    setQuoteFeedback(null);
+
+    try {
+      const cotacao = await onBuscarCotacao(tickerNormalizado);
+      if (!cotacao) {
+        return;
+      }
+
+      setPrecoAtual(cotacao.price.toFixed(2));
+      setQuoteFeedback({
+        type: 'success',
+        message: `Cotação obtida para ${cotacao.ticker}: R$ ${cotacao.price.toFixed(2).replace('.', ',')}.`,
+      });
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        setQuoteFeedback({
+          type: 'warning',
+          message: `Cotação não encontrada para '${tickerNormalizado}'. Informe o preço manualmente.`,
+        });
+      } else {
+        const message =
+          err instanceof Error && err.message.trim() !== ''
+            ? err.message
+            : 'Serviço de cotações indisponível no momento. Informe o preço manualmente.';
+        setQuoteFeedback({
+          type: 'warning',
+          message,
+        });
+      }
+    } finally {
+      setFetchingQuote(false);
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    const precoNumerico = Number(precoAtual.replace(',', '.'));
+    const precoTrimmed = precoAtual.trim();
+    let precoPayload: number | null;
+    if (!isEditing && precoTrimmed === '') {
+      precoPayload = null;
+    } else {
+      const precoNumerico = Number(precoTrimmed.replace(',', '.'));
+      precoPayload = Number.isFinite(precoNumerico) ? precoNumerico : 0;
+    }
+
     const quantidadeNumerica = Number(quantidade.replace(',', '.'));
-    const payload: AtivoRequest = {
+    const payload: CriarAtivoRequest = {
       ticker: ticker.trim().toUpperCase(),
       nome: nome.trim(),
       tipo: tipo.trim(),
-      precoAtual: Number.isFinite(precoNumerico) ? precoNumerico : 0,
+      precoAtual: precoPayload,
       quantidade: Number.isFinite(quantidadeNumerica) ? quantidadeNumerica : 0,
     };
 
@@ -60,6 +119,7 @@ export function AtivoForm({
       setTipo('');
       setPrecoAtual('');
       setQuantidade('');
+      setQuoteFeedback(null);
     }
   }
 
@@ -106,9 +166,12 @@ export function AtivoForm({
               id="ativo-ticker"
               type="text"
               value={ticker}
-              onChange={(e) => setTicker(e.target.value.toUpperCase())}
+              onChange={(e) => {
+                setTicker(e.target.value.toUpperCase());
+                setQuoteFeedback(null);
+              }}
               placeholder="Ex.: PETR4"
-              disabled={submitting}
+              disabled={submitting || fetchingQuote}
             />
             {tickerError && <span className="field-error">{tickerError}</span>}
           </div>
@@ -149,15 +212,34 @@ export function AtivoForm({
 
           <div className="form-group">
             <label htmlFor="ativo-preco">Preço Atual (R$)</label>
-            <input
-              id="ativo-preco"
-              type="number"
-              step="0.01"
-              value={precoAtual}
-              onChange={(e) => setPrecoAtual(e.target.value)}
-              placeholder="Ex.: 38.50"
-              disabled={submitting}
-            />
+            <div className="price-input-row">
+              <input
+                id="ativo-preco"
+                type="number"
+                step="0.01"
+                value={precoAtual}
+                onChange={(e) => setPrecoAtual(e.target.value)}
+                disabled={submitting || fetchingQuote}
+              />
+              {!isEditing && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm btn-quote"
+                  onClick={() => void handleBuscarCotacaoClick()}
+                  disabled={submitting || fetchingQuote || ticker.trim() === '' || !onBuscarCotacao}
+                >
+                  {fetchingQuote ? 'Buscando...' : 'Buscar cotação'}
+                </button>
+              )}
+            </div>
+            {!isEditing && quoteFeedback && (
+              <span
+                className={`quote-feedback quote-feedback-${quoteFeedback.type}`}
+                role="status"
+              >
+                {quoteFeedback.message}
+              </span>
+            )}
             {precoError && <span className="field-error">{precoError}</span>}
           </div>
 
@@ -178,7 +260,7 @@ export function AtivoForm({
         </div>
 
         <div className="form-actions">
-          <button type="submit" className="btn btn-primary" disabled={submitting}>
+          <button type="submit" className="btn btn-primary" disabled={submitting || fetchingQuote}>
             {submitting
               ? isEditing
                 ? 'Salvando...'

@@ -73,8 +73,8 @@ flowchart LR
 - **Motivo:** Elimina estado de sessão no servidor (essencial para escalar para múltiplas réplicas no Kubernetes) e previne *timing attacks*. Nenhum segredo é versionado no Git (`.env` e `k8s/02-secret.yaml` ignorados no `.gitignore`).
 
 ### ADR-03 — Isolamento do Serviço de Cotações e Tratamento de Falha Parcial
-- **Decisão:** A integração externa com o Yahoo Finance foi isolada na `AssetManagerQuotesApi`, consumida pela `AssetManagerApi` via *Typed HttpClient* (`IHttpClientFactory`) com *timeout* explícito.
-- **Motivo:** Evita *socket exhaustion*, isola mudanças de provedor externo e garante **degradação graciosa**: se a `QuotesApi` ficar indisponível, a API principal retorna `503 Service Unavailable` apenas na sincronização de preços, mantendo login e CRUD 100% operacionais.
+- **Decisão:** A integração externa com o Yahoo Finance foi isolada na `AssetManagerQuotesApi`, consumida pela `AssetManagerApi` via *Typed HttpClient* (`IHttpClientFactory`) com *timeout* explícito — tanto na sincronização em lote (`POST /api/ativos/atualizar-cotacoes`) quanto na consulta sob demanda (`GET /api/ativos/cotacao/{ticker}`) e na precificação automática no cadastro (`POST /api/ativos` com `precoAtual` omitido).
+- **Motivo:** Evita *socket exhaustion*, isola mudanças de provedor externo e garante **degradação graciosa**: se a `QuotesApi` ficar indisponível, a API principal retorna `503 Service Unavailable` (`ProblemDetails`) apenas nos fluxos que dependem de cotação externa, mantendo login, listagem, edição e cadastro com preço manual 100% operacionais.
 
 ### ADR-04 — Cache em Memória (`IMemoryCache`) na `QuotesApi`
 - **Decisão:** Cache de 2 minutos por ticker normalizado.
