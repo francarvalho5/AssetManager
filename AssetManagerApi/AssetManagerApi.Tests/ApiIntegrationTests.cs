@@ -645,4 +645,236 @@ public class ApiIntegrationTests
         Assert.Equal(HttpStatusCode.BadRequest, updateResponse.StatusCode);
         Assert.Equal(0, factory.QuotesClient.CallCount);
     }
+
+    [Fact]
+    public async Task ObterCotacao_AtivoInternacionalConvertido_DeveRetornar200ComMetadadosCambiais()
+    {
+        using var factory = new AssetManagerApiFactory();
+        factory.QuotesClient.SetQuote("NVDA", new QuoteResponseDto
+        {
+            Ticker = "NVDA",
+            Price = 1044.00m,
+            Currency = "BRL",
+            Source = "YahooFinance",
+            UpdatedAtUtc = DateTime.UtcNow,
+            OriginalPrice = 180.00m,
+            OriginalCurrency = "USD",
+            ExchangeRate = 5.8000m
+        });
+        using var client = await CriarClienteAutenticadoAsync(factory);
+
+        var response = await client.GetAsync("/api/ativos/cotacao/NVDA");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var cotacao = await response.Content.ReadFromJsonAsync<QuoteResponseDto>();
+        Assert.NotNull(cotacao);
+        Assert.Equal("NVDA", cotacao.Ticker);
+        Assert.Equal(1044.00m, cotacao.Price);
+        Assert.Equal("BRL", cotacao.Currency);
+        Assert.Equal(180.00m, cotacao.OriginalPrice);
+        Assert.Equal("USD", cotacao.OriginalCurrency);
+        Assert.Equal(5.8000m, cotacao.ExchangeRate);
+    }
+
+    [Fact]
+    public async Task CriarAtivo_InternacionalSemPrecoAtual_DevePersistirValorConvertidoEmBrl()
+    {
+        using var factory = new AssetManagerApiFactory();
+        factory.QuotesClient.SetQuote("NVDA", new QuoteResponseDto
+        {
+            Ticker = "NVDA",
+            Price = 1044.00m,
+            Currency = "BRL",
+            Source = "YahooFinance",
+            UpdatedAtUtc = DateTime.UtcNow,
+            OriginalPrice = 180.00m,
+            OriginalCurrency = "USD",
+            ExchangeRate = 5.8000m
+        });
+        using var client = await CriarClienteAutenticadoAsync(factory);
+
+        var response = await client.PostAsJsonAsync("/api/ativos", new CriarAtivoRequestDto
+        {
+            Ticker = "NVDA",
+            Nome = "NVIDIA Corp",
+            Tipo = "Acao",
+            PrecoAtual = null,
+            Quantidade = 2m
+        });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var criado = await response.Content.ReadFromJsonAsync<Ativo>();
+        Assert.NotNull(criado);
+        Assert.Equal("NVDA", criado.Ticker);
+        Assert.Equal(1044.00m, criado.PrecoAtual);
+        Assert.Equal(2m, criado.Quantidade);
+    }
+
+    [Fact]
+    public async Task AtualizarCotacoes_CarteiraMistaB3EInternacional_DeveAtualizarAmbosEmBrlECalcularAnalyticsConsistente()
+    {
+        using var factory = new AssetManagerApiFactory();
+        factory.QuotesClient.SetPrice("PETR4", 40.00m);
+        factory.QuotesClient.SetQuote("NVDA", new QuoteResponseDto
+        {
+            Ticker = "NVDA",
+            Price = 1000.00m,
+            Currency = "BRL",
+            Source = "YahooFinance",
+            UpdatedAtUtc = DateTime.UtcNow,
+            OriginalPrice = 200.00m,
+            OriginalCurrency = "USD",
+            ExchangeRate = 5.0000m
+        });
+        using var client = await CriarClienteAutenticadoAsync(factory);
+
+        var petrResp = await client.PostAsJsonAsync("/api/ativos", new CriarAtivoRequestDto
+        {
+            Ticker = "PETR4",
+            Nome = "Petrobras PN",
+            Tipo = "Acao",
+            PrecoAtual = 35.00m,
+            Quantidade = 25m
+        });
+        var petr = await petrResp.Content.ReadFromJsonAsync<Ativo>();
+        Assert.NotNull(petr);
+
+        var nvdaResp = await client.PostAsJsonAsync("/api/ativos", new CriarAtivoRequestDto
+        {
+            Ticker = "NVDA",
+            Nome = "NVIDIA Corp",
+            Tipo = "ETF",
+            PrecoAtual = 900.00m,
+            Quantidade = 1m
+        });
+        var nvda = await nvdaResp.Content.ReadFromJsonAsync<Ativo>();
+        Assert.NotNull(nvda);
+
+        var syncResponse = await client.PostAsync("/api/ativos/atualizar-cotacoes", content: null);
+
+        Assert.Equal(HttpStatusCode.OK, syncResponse.StatusCode);
+        var resumoSync = await syncResponse.Content.ReadFromJsonAsync<SincronizacaoCotacoesResultDto>();
+        Assert.NotNull(resumoSync);
+        Assert.Equal(2, resumoSync.TotalAtivos);
+        Assert.Equal(2, resumoSync.Atualizados);
+        Assert.Empty(resumoSync.NaoEncontrados);
+
+        var petrAtualizado = await client.GetFromJsonAsync<Ativo>($"/api/ativos/{petr.Id}");
+        var nvdaAtualizado = await client.GetFromJsonAsync<Ativo>($"/api/ativos/{nvda.Id}");
+        Assert.Equal(40.00m, petrAtualizado?.PrecoAtual);
+        Assert.Equal(25m, petrAtualizado?.Quantidade);
+        Assert.Equal(1000.00m, nvdaAtualizado?.PrecoAtual);
+        Assert.Equal(1m, nvdaAtualizado?.Quantidade);
+
+        var analyticsResponse = await client.GetAsync("/api/ativos/analytics");
+        Assert.Equal(HttpStatusCode.OK, analyticsResponse.StatusCode);
+        var analytics = await analyticsResponse.Content.ReadFromJsonAsync<PortfolioAnalyticsResponseDto>();
+        Assert.NotNull(analytics);
+        Assert.Equal(2000.00m, analytics.ValorTotal);
+        Assert.Equal(2, analytics.TotalAtivos);
+    }
+
+    [Fact]
+    public async Task ObterCotacao_QuandoMoedaNaoBrl_DeveRetornar404ComProblemDetails()
+    {
+        using var factory = new AssetManagerApiFactory();
+        factory.QuotesClient.SetQuote("NVDA", new QuoteResponseDto
+        {
+            Ticker = "NVDA",
+            Price = 180.00m,
+            Currency = "USD",
+            Source = "YahooFinance",
+            UpdatedAtUtc = DateTime.UtcNow
+        });
+        using var client = await CriarClienteAutenticadoAsync(factory);
+
+        var response = await client.GetAsync("/api/ativos/cotacao/NVDA");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public async Task CriarAtivo_SemPrecoAtualQuandoQuotesRetornaMoedaNaoBrl_DeveRetornar422ENaoPersistir()
+    {
+        using var factory = new AssetManagerApiFactory();
+        factory.QuotesClient.SetQuote("NVDA", new QuoteResponseDto
+        {
+            Ticker = "NVDA",
+            Price = 180.00m,
+            Currency = "USD",
+            Source = "YahooFinance",
+            UpdatedAtUtc = DateTime.UtcNow
+        });
+        using var client = await CriarClienteAutenticadoAsync(factory);
+
+        var response = await client.PostAsJsonAsync("/api/ativos", new CriarAtivoRequestDto
+        {
+            Ticker = "NVDA",
+            Nome = "NVIDIA Corp",
+            Tipo = "Acao",
+            PrecoAtual = null,
+            Quantidade = 5m
+        });
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+
+        var lista = await client.GetFromJsonAsync<List<Ativo>>("/api/ativos");
+        Assert.NotNull(lista);
+        Assert.Empty(lista);
+    }
+
+    [Fact]
+    public async Task AtualizarCotacoes_QuandoQuotesRetornaMoedaNaoBrlOuPrecoInvalido_DeveRejeitarENaoPersistir()
+    {
+        using var factory = new AssetManagerApiFactory();
+        factory.QuotesClient.SetQuote("NVDA", new QuoteResponseDto
+        {
+            Ticker = "NVDA",
+            Price = 180.00m,
+            Currency = "USD",
+            Source = "YahooFinance",
+            UpdatedAtUtc = DateTime.UtcNow
+        });
+        factory.QuotesClient.SetPrice("ZERO1", 0.00m);
+        using var client = await CriarClienteAutenticadoAsync(factory);
+
+        var nvdaResp = await client.PostAsJsonAsync("/api/ativos", new CriarAtivoRequestDto
+        {
+            Ticker = "NVDA",
+            Nome = "NVIDIA Corp",
+            Tipo = "Acao",
+            PrecoAtual = 1000.00m,
+            Quantidade = 2m
+        });
+        var nvda = await nvdaResp.Content.ReadFromJsonAsync<Ativo>();
+        Assert.NotNull(nvda);
+
+        var zeroResp = await client.PostAsJsonAsync("/api/ativos", new CriarAtivoRequestDto
+        {
+            Ticker = "ZERO1",
+            Nome = "Zero Ativo",
+            Tipo = "Acao",
+            PrecoAtual = 50.00m,
+            Quantidade = 1m
+        });
+        var zero = await zeroResp.Content.ReadFromJsonAsync<Ativo>();
+        Assert.NotNull(zero);
+
+        var syncResponse = await client.PostAsync("/api/ativos/atualizar-cotacoes", content: null);
+
+        Assert.Equal(HttpStatusCode.OK, syncResponse.StatusCode);
+        var resumo = await syncResponse.Content.ReadFromJsonAsync<SincronizacaoCotacoesResultDto>();
+        Assert.NotNull(resumo);
+        Assert.Equal(2, resumo.TotalAtivos);
+        Assert.Equal(0, resumo.Atualizados);
+        Assert.Contains("NVDA", resumo.NaoEncontrados);
+        Assert.Contains("ZERO1", resumo.NaoEncontrados);
+
+        var nvdaPreservado = await client.GetFromJsonAsync<Ativo>($"/api/ativos/{nvda.Id}");
+        var zeroPreservado = await client.GetFromJsonAsync<Ativo>($"/api/ativos/{zero.Id}");
+        Assert.Equal(1000.00m, nvdaPreservado?.PrecoAtual);
+        Assert.Equal(50.00m, zeroPreservado?.PrecoAtual);
+    }
 }

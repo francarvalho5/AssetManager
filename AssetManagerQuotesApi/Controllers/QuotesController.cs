@@ -22,7 +22,10 @@ public sealed class QuotesController : ControllerBase
     {
         if (string.IsNullOrWhiteSpace(ticker))
         {
-            return BadRequest(new { mensagem = "Informe um ticker válido." });
+            return Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "Ticker inválido",
+                detail: "Informe um ticker válido.");
         }
 
         try
@@ -30,7 +33,10 @@ public sealed class QuotesController : ControllerBase
             var quote = await _quoteService.GetQuoteAsync(ticker, cancellationToken);
             if (quote is null)
             {
-                return NotFound(new { mensagem = $"Cotação não encontrada para o ticker '{ticker.Trim().ToUpperInvariant()}'." });
+                return Problem(
+                    statusCode: StatusCodes.Status404NotFound,
+                    title: "Cotação não encontrada",
+                    detail: $"Cotação não encontrada para o ticker '{ticker.Trim().ToUpperInvariant()}'.");
             }
 
             return Ok(quote);
@@ -38,9 +44,10 @@ public sealed class QuotesController : ControllerBase
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             _logger.LogError(ex, "Falha ao consultar provedor externo de cotações para {Ticker}.", ticker);
-            return StatusCode(
-                StatusCodes.Status503ServiceUnavailable,
-                new { mensagem = "Provedor externo de cotações indisponível no momento." });
+            return Problem(
+                statusCode: StatusCodes.Status503ServiceUnavailable,
+                title: "Serviço de cotações indisponível",
+                detail: "Não foi possível consultar o serviço de cotações no momento.");
         }
     }
 }

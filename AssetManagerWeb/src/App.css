@@ -122,6 +122,13 @@
   display: flex;
   gap: 0.45rem;
   align-items: stretch;
+  max-width: 290px;
+}
+
+@media (min-width: 640px) {
+  .form-group-price {
+    grid-column: span 2;
+  }
 }
 
 .price-input-row input {

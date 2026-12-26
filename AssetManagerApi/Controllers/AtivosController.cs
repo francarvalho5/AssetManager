@@ -61,7 +61,7 @@ public class AtivosController : ControllerBase
         try
         {
             var cotacao = await _quotesClient.ObterCotacaoAsync(tickerNormalizado, cancellationToken);
-            if (cotacao is null || cotacao.Price < 0.01m)
+            if (!CotacaoValidaEmBrl(cotacao))
             {
                 return Problem(
                     statusCode: StatusCodes.Status404NotFound,
@@ -111,7 +111,7 @@ public class AtivosController : ControllerBase
                     detail: "O serviço de cotações está indisponível no momento. Informe o preço manualmente ou tente novamente mais tarde.");
             }
 
-            if (cotacao is null || cotacao.Price < 0.01m)
+            if (!CotacaoValidaEmBrl(cotacao))
             {
                 return Problem(
                     statusCode: StatusCodes.Status422UnprocessableEntity,
@@ -119,7 +119,7 @@ public class AtivosController : ControllerBase
                     detail: $"Não foi possível obter a cotação automática para o ticker '{tickerNormalizado}'. Informe o preço manualmente.");
             }
 
-            precoResolvido = cotacao.Price;
+            precoResolvido = cotacao!.Price;
         }
 
         var criado = _ativoService.Criar(new AtivoRequestDto
@@ -178,7 +178,7 @@ public class AtivosController : ControllerBase
             foreach (var ativo in ativos)
             {
                 var cotacao = await _quotesClient.ObterCotacaoAsync(ativo.Ticker, cancellationToken);
-                if (cotacao is null)
+                if (!CotacaoValidaEmBrl(cotacao))
                 {
                     resultado.NaoEncontrados.Add(ativo.Ticker);
                     continue;
@@ -189,7 +189,7 @@ public class AtivosController : ControllerBase
                     Ticker = ativo.Ticker,
                     Nome = ativo.Nome,
                     Tipo = ativo.Tipo,
-                    PrecoAtual = cotacao.Price,
+                    PrecoAtual = cotacao!.Price,
                     Quantidade = ativo.Quantidade
                 });
 
@@ -231,4 +231,9 @@ public class AtivosController : ControllerBase
                 detail: "O serviço de analytics está indisponível no momento. Os demais recursos continuam operacionais.");
         }
     }
+
+    private static bool CotacaoValidaEmBrl(QuoteResponseDto? cotacao) =>
+        cotacao is not null &&
+        cotacao.Price >= 0.01m &&
+        string.Equals(cotacao.Currency?.Trim(), "BRL", StringComparison.OrdinalIgnoreCase);
 }
