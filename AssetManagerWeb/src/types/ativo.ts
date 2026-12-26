@@ -29,6 +29,9 @@ export interface QuoteResponse {
   currency: string;
   source: string;
   updatedAtUtc: string;
+  originalPrice?: number | null;
+  originalCurrency?: string | null;
+  exchangeRate?: number | null;
 }
 
 export interface LoginRequest {

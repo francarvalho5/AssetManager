@@ -35,7 +35,7 @@ flowchart LR
     end
 
     DB[("SQL Server 2022\n(Volume / PVC)")]
-    Ext["Yahoo Finance API (B3 .SA)"]
+    Ext["Yahoo Finance API (B3 + Global + FX)"]
 
     User -->|"HTTP :5173"| SPA
     User -->|"HTTP :5134 (CORS + JWT)"| Auth & Ativos
@@ -56,7 +56,7 @@ flowchart LR
 | :--- | :--- | :--- | :--- |
 | **`AssetManagerWeb`** | React 19, TypeScript, Vite, Nginx | Interface web (login JWT, CRUD, filtro, sincronização de cotações, tema claro/escuro) | `80` / `5173` |
 | **`AssetManagerApi`** | .NET 10, ASP.NET Core, EF Core, JWT | Autenticação, regras de negócio da carteira, persistência no SQL Server e orquestração de cotações | `8080` / `5134` |
-| **`AssetManagerQuotesApi`** | .NET 10, ASP.NET Core, `IMemoryCache` | Consulta de cotações reais da B3 (Yahoo Finance) com cache em memória e isolamento de falhas | `8080` / `5200` *(ClusterIP no K8s)* |
+| **`AssetManagerQuotesApi`** | .NET 10, ASP.NET Core, `IMemoryCache` | Consulta de cotações reais B3 e internacionais (Yahoo Finance) com conversão automática para BRL, cache de cotações/câmbio e isolamento de falhas | `8080` / `5200` *(ClusterIP no K8s)* |
 | **`AssetManagerAnalyticsApi`** | Python 3.12, FastAPI, Pandas | Cálculo stateless de patrimônio, alocação por tipo e concentração (HHI) da carteira | `8000` / `5300` *(ClusterIP no K8s)* |
 | **`sqlserver`** | Microsoft SQL Server 2022 | Armazenamento relacional persistente da carteira de ativos | `1433` / `1433` *(ClusterIP no K8s)* |
 
@@ -87,3 +87,7 @@ flowchart LR
 ### ADR-06 — Microsserviço Stateless de Analytics em Python (FastAPI + Pandas)
 - **Decisão:** Isolar os cálculos analíticos da carteira (patrimônio total, alocação por tipo, maior posição e índice HHI) em um microsserviço stateless em Python 3.12 (`AssetManagerAnalyticsApi`) usando FastAPI e Pandas, consumido exclusivamente pela `AssetManagerApi` via *Typed HttpClient* (`IAnalyticsClient` / `AnalyticsHttpClient`) em rede interna.
 - **Motivo:** Aproveita o ecossistema Python/Pandas para análise quantitativa sem acoplar o serviço de analytics ao SQL Server ou à autenticação JWT. O frontend continua falando apenas com a `AssetManagerApi`, preservando a fronteira de segurança e garantindo degradação graciosa (`503 ProblemDetails`) caso o serviço de analytics fique indisponível.
+
+### ADR-07 — Resolução Multi-Mercado por Heurística + Fallback e Consolidação Cambial em BRL na `QuotesApi`
+- **Decisão:** Substituir a adição rígida do sufixo `.SA` em `YahooFinanceQuoteProvider` por resolução por heurística de padrão (símbolos explícitos com `.`/`-`/`=` sem fallback; padrão B3 `^[A-Z]{4}\d{1,2}[A-Z]?$` tentando `.SA` primeiro; demais tickers tentando o símbolo puro primeiro) com fallback estritamente restrito a `404`/vazio (nunca em `5xx`, `429` ou timeout). Quando a cotação obtida estiver em moeda estrangeira ISO (`^[A-Z]{3}$`), `QuoteService` consulta automaticamente `{MOEDA}BRL=X` com cache dedicado (`fx:{MOEDA}BRL`), converte `price` para `BRL` e expõe os metadados opcionais (`originalPrice`, `originalCurrency`, `exchangeRate`) de forma retrocompatível. A `AssetManagerApi` aplica defesa em profundidade rejeitando qualquer cotação cuja moeda não seja `BRL` ou com preço `< 0.01`.
+- **Motivo:** Habilita o acompanhamento de ativos internacionais (ex.: `NVDA`, `NFLX`, `AAPL`, `VOO`) sem alterar o schema do SQL Server nem o contrato stateless da `AssetManagerAnalyticsApi`, mantendo patrimônio total, alocação por tipo e índice HHI matematicamente consistentes em `BRL` e evitando múltiplas consultas de câmbio em sincronizações em lote.

@@ -1,12 +1,17 @@
+using System.Net;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using AssetManagerQuotesApi.Models;
 
 namespace AssetManagerQuotesApi.Services;
 
-public sealed class YahooFinanceQuoteProvider : IQuoteProvider
+public sealed partial class YahooFinanceQuoteProvider : IQuoteProvider
 {
     private readonly HttpClient _httpClient;
     private readonly ILogger<YahooFinanceQuoteProvider> _logger;
+
+    [GeneratedRegex("^[A-Z]{4}\\d{1,2}[A-Z]?$", RegexOptions.CultureInvariant)]
+    private static partial Regex B3TickerRegex();
 
     public YahooFinanceQuoteProvider(HttpClient httpClient, ILogger<YahooFinanceQuoteProvider> logger)
     {
@@ -16,12 +21,36 @@ public sealed class YahooFinanceQuoteProvider : IQuoteProvider
 
     public async Task<QuoteDto?> FetchQuoteAsync(string normalizedTicker, CancellationToken cancellationToken = default)
     {
-        var yahooSymbol = BuildYahooSymbol(normalizedTicker);
+        var ticker = normalizedTicker.Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(ticker))
+        {
+            return null;
+        }
+
+        var candidates = BuildCandidateSymbols(ticker);
+
+        foreach (var yahooSymbol in candidates)
+        {
+            var quote = await FetchSingleSymbolAsync(ticker, yahooSymbol, cancellationToken);
+            if (quote is not null)
+            {
+                return quote;
+            }
+        }
+
+        return null;
+    }
+
+    private async Task<QuoteDto?> FetchSingleSymbolAsync(
+        string normalizedTicker,
+        string yahooSymbol,
+        CancellationToken cancellationToken)
+    {
         var requestUrl = $"v8/finance/chart/{Uri.EscapeDataString(yahooSymbol)}?interval=1d&range=1d";
 
         using var response = await _httpClient.GetAsync(requestUrl, cancellationToken);
 
-        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        if (response.StatusCode == HttpStatusCode.NotFound)
         {
             return null;
         }
@@ -55,28 +84,44 @@ public sealed class YahooFinanceQuoteProvider : IQuoteProvider
             return null;
         }
 
-        var currency = meta.TryGetProperty("currency", out var currencyElement) &&
-                       currencyElement.ValueKind == JsonValueKind.String
-            ? currencyElement.GetString() ?? "BRL"
-            : "BRL";
+        string currency;
+        if (meta.TryGetProperty("currency", out var currencyElement) &&
+            currencyElement.ValueKind == JsonValueKind.String &&
+            !string.IsNullOrWhiteSpace(currencyElement.GetString()))
+        {
+            currency = currencyElement.GetString()!.Trim();
+        }
+        else if (yahooSymbol.EndsWith(".SA", StringComparison.OrdinalIgnoreCase))
+        {
+            currency = "BRL";
+        }
+        else
+        {
+            currency = string.Empty;
+        }
 
         return new QuoteDto
         {
             Ticker = normalizedTicker,
-            Price = Math.Round(price, 2, MidpointRounding.AwayFromZero),
+            Price = price,
             Currency = currency,
             Source = "YahooFinance",
             UpdatedAtUtc = DateTime.UtcNow
         };
     }
 
-    internal static string BuildYahooSymbol(string normalizedTicker)
+    internal static IReadOnlyList<string> BuildCandidateSymbols(string normalizedTicker)
     {
-        if (normalizedTicker.Contains('.') || normalizedTicker.Contains('-'))
+        if (normalizedTicker.Contains('.') || normalizedTicker.Contains('-') || normalizedTicker.Contains('='))
         {
-            return normalizedTicker;
+            return [normalizedTicker];
         }
 
-        return $"{normalizedTicker}.SA";
+        if (B3TickerRegex().IsMatch(normalizedTicker))
+        {
+            return [$"{normalizedTicker}.SA", normalizedTicker];
+        }
+
+        return [normalizedTicker, $"{normalizedTicker}.SA"];
     }
 }

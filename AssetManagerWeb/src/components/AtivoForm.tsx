@@ -17,6 +17,17 @@ interface QuoteFeedback {
   message: string;
 }
 
+function formatCurrency(value: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat('pt-BR', {
+      style: 'currency',
+      currency,
+    }).format(value);
+  } catch {
+    return `${currency} ${value.toFixed(2)}`;
+  }
+}
+
 function getFieldError(fieldErrors: Record<string, string[]> | undefined, key: string): string | null {
   if (!fieldErrors) return null;
   const matchedKey = Object.keys(fieldErrors).find(
@@ -66,9 +77,14 @@ export function AtivoForm({
       }
 
       setPrecoAtual(cotacao.price.toFixed(2));
+      const { originalCurrency, originalPrice, exchangeRate } = cotacao;
+      const message =
+        originalCurrency != null && originalPrice != null && exchangeRate != null
+          ? `Cotação obtida para ${cotacao.ticker}: ${formatCurrency(cotacao.price, 'BRL')} (${formatCurrency(originalPrice, originalCurrency)} × ${exchangeRate.toFixed(4).replace('.', ',')}).`
+          : `Cotação obtida para ${cotacao.ticker}: R$ ${cotacao.price.toFixed(2).replace('.', ',')}.`;
       setQuoteFeedback({
         type: 'success',
-        message: `Cotação obtida para ${cotacao.ticker}: R$ ${cotacao.price.toFixed(2).replace('.', ',')}.`,
+        message,
       });
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) {
@@ -211,6 +227,21 @@ export function AtivoForm({
           </div>
 
           <div className="form-group">
+            <label htmlFor="ativo-quantidade">Quantidade</label>
+            <input
+              id="ativo-quantidade"
+              type="number"
+              step="0.0001"
+              min="0.0001"
+              value={quantidade}
+              onChange={(e) => setQuantidade(e.target.value)}
+              placeholder="Ex.: 100"
+              disabled={submitting}
+            />
+            {quantidadeError && <span className="field-error">{quantidadeError}</span>}
+          </div>
+
+          <div className="form-group form-group-price">
             <label htmlFor="ativo-preco">Preço Atual (R$)</label>
             <div className="price-input-row">
               <input
@@ -241,21 +272,6 @@ export function AtivoForm({
               </span>
             )}
             {precoError && <span className="field-error">{precoError}</span>}
-          </div>
-
-          <div className="form-group">
-            <label htmlFor="ativo-quantidade">Quantidade</label>
-            <input
-              id="ativo-quantidade"
-              type="number"
-              step="0.0001"
-              min="0.0001"
-              value={quantidade}
-              onChange={(e) => setQuantidade(e.target.value)}
-              placeholder="Ex.: 100"
-              disabled={submitting}
-            />
-            {quantidadeError && <span className="field-error">{quantidadeError}</span>}
           </div>
         </div>
 

@@ -253,4 +253,77 @@ describe('components/AtivoForm', () => {
 
     expect(screen.queryByRole('button', { name: 'Buscar cotação' })).not.toBeInTheDocument();
   });
+
+  it('exibe detalhamento de conversão cambial ao buscar cotação de ativo internacional', async () => {
+    const onBuscarCotacao = vi.fn().mockResolvedValue({
+      ticker: 'NVDA',
+      price: 1044.0,
+      currency: 'BRL',
+      source: 'YahooFinance',
+      updatedAtUtc: '2026-12-24T23:00:00Z',
+      originalPrice: 180.0,
+      originalCurrency: 'USD',
+      exchangeRate: 5.8,
+    } satisfies QuoteResponse);
+
+    render(
+      <AtivoForm
+        ativoEmEdicao={null}
+        submitting={false}
+        error={null}
+        onSubmit={vi.fn().mockResolvedValue(true)}
+        onCancelEdit={vi.fn()}
+        onBuscarCotacao={onBuscarCotacao}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText('Ticker'), { target: { value: 'nvda' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar cotação' }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Preço Atual (R$)')).toHaveValue(1044);
+    });
+
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('Cotação obtida para NVDA:');
+    expect(status).toHaveTextContent(/R\$\s*1\.044,00/);
+    expect(status).toHaveTextContent(/US\$\s*180,00/);
+    expect(status).toHaveTextContent('5,8000');
+  });
+
+  it('usa fallback seguro de formatação quando moeda original não é reconhecida pelo Intl', async () => {
+    const onBuscarCotacao = vi.fn().mockResolvedValue({
+      ticker: 'TEST',
+      price: 500.0,
+      currency: 'BRL',
+      source: 'YahooFinance',
+      updatedAtUtc: '2026-12-24T23:00:00Z',
+      originalPrice: 100.0,
+      originalCurrency: 'INVALID_CUR',
+      exchangeRate: 5.0,
+    } satisfies QuoteResponse);
+
+    render(
+      <AtivoForm
+        ativoEmEdicao={null}
+        submitting={false}
+        error={null}
+        onSubmit={vi.fn().mockResolvedValue(true)}
+        onCancelEdit={vi.fn()}
+        onBuscarCotacao={onBuscarCotacao}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText('Ticker'), { target: { value: 'TEST' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar cotação' }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Preço Atual (R$)')).toHaveValue(500);
+    });
+
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent(/R\$\s*500,00/);
+    expect(status).toHaveTextContent('INVALID_CUR 100.00');
+    expect(status).toHaveTextContent('5,0000');
+  });
 });

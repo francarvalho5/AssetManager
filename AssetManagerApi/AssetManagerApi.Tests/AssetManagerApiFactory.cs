@@ -14,14 +14,28 @@ namespace AssetManagerApi.Tests;
 
 public sealed class FakeQuotesClient : IQuotesClient
 {
-    private readonly Dictionary<string, decimal> _prices = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, QuoteResponseDto> _quotes = new(StringComparer.OrdinalIgnoreCase);
 
     public bool SimulateUnavailable { get; set; }
     public int CallCount { get; private set; }
 
     public void SetPrice(string ticker, decimal price)
     {
-        _prices[ticker.Trim().ToUpperInvariant()] = price;
+        var normalized = ticker.Trim().ToUpperInvariant();
+        _quotes[normalized] = new QuoteResponseDto
+        {
+            Ticker = normalized,
+            Price = price,
+            Currency = "BRL",
+            Source = "FakeQuotesClient",
+            UpdatedAtUtc = DateTime.UtcNow
+        };
+    }
+
+    public void SetQuote(string ticker, QuoteResponseDto quote)
+    {
+        var normalized = ticker.Trim().ToUpperInvariant();
+        _quotes[normalized] = quote;
     }
 
     public Task<QuoteResponseDto?> ObterCotacaoAsync(string ticker, CancellationToken cancellationToken = default)
@@ -34,19 +48,12 @@ public sealed class FakeQuotesClient : IQuotesClient
         }
 
         var normalized = ticker.Trim().ToUpperInvariant();
-        if (!_prices.TryGetValue(normalized, out var price))
+        if (!_quotes.TryGetValue(normalized, out var quote))
         {
             return Task.FromResult<QuoteResponseDto?>(null);
         }
 
-        return Task.FromResult<QuoteResponseDto?>(new QuoteResponseDto
-        {
-            Ticker = normalized,
-            Price = price,
-            Currency = "BRL",
-            Source = "FakeQuotesClient",
-            UpdatedAtUtc = DateTime.UtcNow
-        });
+        return Task.FromResult<QuoteResponseDto?>(quote);
     }
 }
 

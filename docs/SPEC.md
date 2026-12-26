@@ -19,15 +19,15 @@ Este documento consolida os requisitos funcionais, regras de negócio, contratos
 - **Atualizar (`PUT /api/ativos/{id}`):** atualiza dados, preço (obrigatório) e quantidade de um ativo existente retornando `204 No Content` (ou `404 Not Found`).
 - **Remover (`DELETE /api/ativos/{id}`):** remove o ativo retornando `204 No Content` (ou `404 Not Found`).
 
-### RF-03 — Consulta e Sincronização de Cotações Reais
-- `GET /api/ativos/cotacao/{ticker}` (autenticado via JWT) consulta a cotação atual de um ticker na `AssetManagerQuotesApi` via `IQuotesClient`, retornando `200 OK` com `{ ticker, price, currency, source, updatedAtUtc }`, `400 Bad Request` para ticker vazio/espaços, `404 Not Found` quando não encontrado ou com preço `< 0.01`, e `503 Service Unavailable` em caso de indisponibilidade (`ProblemDetails`).
-- `POST /api/ativos/atualizar-cotacoes` consulta a `AssetManagerQuotesApi` (`GET /api/quotes/{ticker}`) para cada ativo cadastrado e atualiza `PrecoAtual` no SQL Server preservando `Quantidade`.
+### RF-03 — Consulta e Sincronização de Cotações Reais (Multi-Mercado e Câmbio BRL)
+- `GET /api/ativos/cotacao/{ticker}` (autenticado via JWT) consulta a cotação atual de um ticker (B3 ou internacional) na `AssetManagerQuotesApi` via `IQuotesClient`, retornando `200 OK` com `{ ticker, price, currency, source, updatedAtUtc, originalPrice, originalCurrency, exchangeRate }` (sempre consolidado em `BRL`, com metadados de câmbio preenchidos quando houve conversão), `400 Bad Request` para ticker vazio/espaços, `404 Not Found` quando não encontrado, moeda não-BRL ou preço `< 0.01`, e `503 Service Unavailable` em caso de indisponibilidade (`ProblemDetails`).
+- `POST /api/ativos/atualizar-cotacoes` consulta a `AssetManagerQuotesApi` (`GET /api/quotes/{ticker}`) para cada ativo cadastrado (B3 ou internacional) e atualiza `PrecoAtual` em `BRL` no SQL Server preservando `Quantidade` (rejeitando qualquer resposta fora de `BRL` ou `< 0.01`).
 - Retorna `200 OK` com o resumo `{ totalAtivos, atualizados, naoEncontrados }`.
 - Em caso de indisponibilidade do serviço de cotações, retorna `503 Service Unavailable` preservando os preços existentes.
 
 ### RF-04 — Interface Web (`AssetManagerWeb`)
 - Login JWT com persistência local e redirecionamento automático ao receber `401 Unauthorized`.
-- Listagem formatada em BRL (`Intl.NumberFormat`) exibindo `Quantidade` e `Valor Total`, filtro por tipo, formulário controlado de cadastro/edição com `Quantidade` (no cadastro, `Preço Atual` é opcional com botão **"Buscar cotação"** para pré-visualização/preenchimento sob demanda ou envio em branco para precificação automática no backend; na edição, permanece manual e obrigatório), exclusão com confirmação, botão de sincronização de cotações, painel analítico (patrimônio, total de ativos, maior posição, HHI e barras de alocação por tipo) e alternância entre tema claro e escuro.
+- Listagem formatada em BRL (`Intl.NumberFormat`) exibindo `Quantidade` e `Valor Total`, filtro por tipo, formulário controlado de cadastro/edição com `Quantidade` (no cadastro, `Preço Atual` é opcional com botão **"Buscar cotação"** para pré-visualização/preenchimento sob demanda em `BRL` — exibindo também o valor original na moeda estrangeira e a taxa de câmbio quando convertido — ou envio em branco para precificação automática no backend; na edição, permanece manual e obrigatório), exclusão com confirmação, botão de sincronização de cotações, painel analítico (patrimônio, total de ativos, maior posição, HHI e barras de alocação por tipo) e alternância entre tema claro e escuro.
 
 ### RF-05 — Analytics da Carteira (`AssetManagerAnalyticsApi`)
 - `GET /api/ativos/analytics` (autenticado via JWT) lê os ativos no SQL Server e envia o payload para a `AssetManagerAnalyticsApi` (`POST /api/analytics/portfolio`), que processa as métricas com **Pandas**.
@@ -46,7 +46,7 @@ Este documento consolida os requisitos funcionais, regras de negócio, contratos
 | **Quantidade positiva** | `Quantidade` é obrigatória em `POST`/`PUT` e deve ser maior ou igual a `0.0001` (até 4 casas decimais; registros legados recebem default `1` via migration) | `400 Bad Request` / `422` |
 | **Normalização de entrada** | `Ticker` é salvo em maiúsculas e sem espaços nas bordas (`Trim().ToUpperInvariant()`); `Nome` e `Tipo` aplicam `Trim()` | — |
 | **Unicidade de Ticker** | Não é permitido cadastrar ou alterar um ativo para um `Ticker` já utilizado por outro registro (comparação *case-insensitive*) | `409 Conflict` |
-| **Sufixo de mercado (B3)** | Na `QuotesApi`, tickers sem `.` ou `-` recebem sufixo `.SA` automaticamente na consulta ao Yahoo Finance | — |
+| **Resolução multi-mercado e câmbio (BRL)** | Na `QuotesApi`, símbolos explícitos (`.`, `-` ou `=`) consultam o símbolo exato sem fallback; tickers no padrão B3 (`^[A-Z]{4}\d{1,2}[A-Z]?$`) tentam `{ticker}.SA` primeiro com fallback para `{ticker}` apenas em `404`/vazio; demais tickers tentam `{ticker}` primeiro com fallback para `{ticker}.SA`. Cotações em moeda estrangeira ISO (`^[A-Z]{3}$`) são convertidas automaticamente para `BRL` via `{MOEDA}BRL=X` com cache (`fx:{MOEDA}BRL`); se o câmbio não existir ou a moeda for inválida (ex.: `GBp`), a cotação é rejeitada (`404`/`422`) e nunca persistida sem conversão | `404` / `422` / `503` |
 
 ---
 
