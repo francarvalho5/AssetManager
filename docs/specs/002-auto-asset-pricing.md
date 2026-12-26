@@ -1,6 +1,5 @@
 # Spec 002 — Precificação Automática no Cadastro de Ativos
 
-- **Status:** `Implementada`
 - **Data:** 2026-12-24
 - **Serviços impactados:** `AssetManagerApi` | `AssetManagerWeb`
 

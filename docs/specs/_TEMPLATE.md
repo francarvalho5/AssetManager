@@ -1,6 +1,5 @@
 # Spec NNN — Título da Feature
 
-- **Status:** `Rascunho` | `Aprovada` | `Em implementação` | `Concluída`
 - **Data:** AAAA-MM-DD
 - **Serviços impactados:** `AssetManagerApi` | `AssetManagerQuotesApi` | `AssetManagerWeb` | *(outro)*
 
