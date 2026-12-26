@@ -1,6 +1,5 @@
 # Spec 001 — Quantidade de Ativos e Microsserviço de Analytics da Carteira
 
-- **Status:** `Implementada`
 - **Data:** 2026-12-16
 - **Serviços impactados:** `AssetManagerApi` | `AssetManagerAnalyticsApi` *(novo)* | `AssetManagerWeb` | `Infra/CI`
 

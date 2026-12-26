@@ -1,6 +1,5 @@
 # Spec 003 — Suporte a Ativos Internacionais e Consistência Cambial em BRL
 
-- **Status:** `Rascunho`
 - **Data:** 2026-12-24
 - **Serviços impactados:** `AssetManagerQuotesApi` | `AssetManagerApi` | `AssetManagerWeb` *(sem quebra de contrato na `AssetManagerAnalyticsApi` e sem migration no SQL Server)*
 
